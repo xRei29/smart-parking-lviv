@@ -6,6 +6,6 @@ pnpm-lock.yaml
 PLAN.md
 
 # Generated data (large single-line-per-feature files)
-data/*.geojson
-docs/zones-coverage.geojson
-docs/zones-report.md
+data/**/*.geojson
+docs/generated-sites-coverage.geojson
+docs/generated-sites-report.md

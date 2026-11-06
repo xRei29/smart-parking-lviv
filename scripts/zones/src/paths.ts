@@ -14,7 +14,7 @@ export const FILTERED_PBF = path.join(OSM_DIR, "filtered.osm.pbf");
 export const FEATURES_FILE = path.join(OSM_DIR, "features.geojsonseq");
 export const BOUNDS_FILE = path.join(OSM_DIR, "bounds.geojson");
 
-export const ZONES_FILE = path.join(REPO_ROOT, "data/zones.geojson");
-export const EXCLUSIONS_FILE = path.join(REPO_ROOT, "data/zone_exclusions.geojson");
-export const REPORT_FILE = path.join(REPO_ROOT, "docs/zones-report.md");
-export const COVERAGE_FILE = path.join(REPO_ROOT, "docs/zones-coverage.geojson");
+export const ZONES_FILE = path.join(REPO_ROOT, "data/generated/sites.geojson");
+export const EXCLUSIONS_FILE = path.join(REPO_ROOT, "data/generated/exclusions.geojson");
+export const REPORT_FILE = path.join(REPO_ROOT, "docs/generated-sites-report.md");
+export const COVERAGE_FILE = path.join(REPO_ROOT, "docs/generated-sites-coverage.geojson");

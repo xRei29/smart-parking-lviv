@@ -1,4 +1,4 @@
-// Builds the zone report (docs/zones-report.md), prints a summary to the console and writes
+// Builds the zone report (docs/generated-sites-report.md), prints a summary to the console and writes
 // a styled GeoJSON of the coverage that can be opened on https://geojson.io.
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -238,7 +238,7 @@ ${table(["Довжина, м", "Зон", ""], histogram)}
 у межах 300 м — ${within(300)}, 500 м — ${within(500)}, 800 м — ${within(800)};
 медіана ${Math.round(percentile(sortedPool, 0.5))} м, 95-й процентиль ${Math.round(percentile(sortedPool, 0.95))} м, максимум ${Math.round(sortedPool[sortedPool.length - 1] ?? 0)} м.
 
-Карта покриття: [zones-coverage.geojson](zones-coverage.geojson) — відкрийте на <https://geojson.io> (перетягніть файл у вікно). Колір лінії: червоний — tier A, помаранчевий — B, синій — C.
+Карта покриття: [generated-sites-coverage.geojson](generated-sites-coverage.geojson) — відкрийте на <https://geojson.io> (перетягніть файл у вікно). Колір лінії: червоний — tier A, помаранчевий — B, синій — C.
 
 ### Місця з найбільшою відстанню до зони
 
