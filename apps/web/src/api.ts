@@ -71,3 +71,20 @@ export const fetchSites = (bbox: string): Promise<SitesResponse> =>
 
 export const fetchZones = async (): Promise<Zone[]> =>
   (await getJson<{ zones: Zone[] }>("/api/zones")).zones;
+
+/** A place found by the address search. */
+export interface Place {
+  label: string;
+  lat: number;
+  lng: number;
+  kind: "street" | "house" | "locality" | "other";
+}
+
+export interface GeocodeResponse {
+  results: Place[];
+  /** The search provider is down: the user can still drop a pin on the map. */
+  degraded: boolean;
+}
+
+export const fetchGeocode = (query: string): Promise<GeocodeResponse> =>
+  getJson<GeocodeResponse>(`/api/geocode?q=${encodeURIComponent(query)}`);

@@ -1,5 +1,5 @@
 import type { SiteFeature } from "../api";
-import { uk } from "../i18n/uk";
+import { useTranslation } from "react-i18next";
 import {
   capacityNote,
   disabledSourceNote,
@@ -26,6 +26,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 /** Details of the selected site: name, zone and tariff, places, simulated occupancy. */
 export function SiteDetails({ site, onClose }: Props) {
+  const { t } = useTranslation();
   const p = site.properties;
   const { title, subtitle } = siteTitle(p);
   const percent = formatPercent(p.occupancy);
@@ -44,13 +45,13 @@ export function SiteDetails({ site, onClose }: Props) {
           </h2>
           {subtitle && <p className="text-sm text-ink-muted">{subtitle}</p>}
           <p className="mt-0.5 text-xs text-ink-muted">
-            {p.source === "real" ? uk.site.sourceOfficial : uk.site.sourceOsm}
+            {p.source === "real" ? t("site.sourceOfficial") : t("site.sourceOsm")}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label={uk.site.close}
+          aria-label={t("site.close")}
           className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-card text-xl"
         >
           ×
@@ -58,9 +59,9 @@ export function SiteDetails({ site, onClose }: Props) {
       </div>
 
       <dl className="mt-2">
-        <Row label={uk.site.zone}>
+        <Row label={t("site.zone")}>
           {p.zone === null ? (
-            uk.site.free
+            t("site.free")
           ) : (
             <span className="inline-flex items-center gap-1.5">
               <span
@@ -72,24 +73,24 @@ export function SiteDetails({ site, onClose }: Props) {
             </span>
           )}
         </Row>
-        <Row label={uk.site.tariff}>
+        <Row label={t("site.tariff")}>
           {priceText(p.rateUahPerHour)}
           {paidNow && <div className="text-xs font-normal text-ink-muted">{paidNow}</div>}
         </Row>
-        {p.scheduleText && <Row label={uk.site.schedule}>{p.scheduleText}</Row>}
-        <Row label={uk.site.capacity}>
+        {p.scheduleText && <Row label={t("site.schedule")}>{p.scheduleText}</Row>}
+        <Row label={t("site.capacity")}>
           {p.capacity}
           <div className="text-xs font-normal text-ink-muted">{capacityNote(p.quality)}</div>
         </Row>
-        <Row label={uk.site.disabled}>
+        <Row label={t("site.disabled")}>
           {p.capacityDisabled}
           <div className="text-xs font-normal text-ink-muted">
             {disabledSourceNote(p.sourceDisabled)}
           </div>
         </Row>
-        {p.evPlaces > 0 && <Row label={uk.site.ev}>{p.evPlaces}</Row>}
-        <Row label={uk.site.occupancy}>
-          {percent ?? uk.site.noOccupancy}
+        {p.evPlaces > 0 && <Row label={t("site.ev")}>{p.evPlaces}</Row>}
+        <Row label={t("site.occupancy")}>
+          {percent ?? t("site.noOccupancy")}
           {level && <div className="text-xs font-normal">{level}</div>}
           {percent && (
             <div
@@ -100,7 +101,7 @@ export function SiteDetails({ site, onClose }: Props) {
               <div className="h-full bg-accent" style={{ width: percent }} />
             </div>
           )}
-          <div className="text-xs font-normal text-ink-muted">{uk.site.occupancyDemo}</div>
+          <div className="text-xs font-normal text-ink-muted">{t("site.occupancyDemo")}</div>
         </Row>
       </dl>
     </section>

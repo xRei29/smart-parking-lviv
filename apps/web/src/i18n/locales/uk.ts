@@ -1,14 +1,37 @@
-// All UI texts live in this file (Ukrainian). Step 11c moves them to i18next resources.
+// Ukrainian interface texts. English (en.ts) is added after the MVP; the keys stay the same.
+// Placeholders use i18next syntax: {{name}}.
 export const uk = {
   appTitle: "Smart Parking Lviv",
   panel: {
-    visible: (count: number) => `На карті: ${count} майданчиків`,
+    visible: "На карті: {{n}} майданчиків",
     loading: "Завантажую майданчики…",
     error: "Не вдалося завантажити майданчики",
     retry: "Спробувати ще раз",
     empty: "У цій частині карти майданчиків немає. Наблизьте або перемістіть карту.",
     truncated: "Показано не всі майданчики: наблизьте карту.",
     styleError: "Не вдалося завантажити карту",
+    zoomHint: "Наблизьте карту, щоб побачити лінії майданчиків.",
+  },
+  search: {
+    title: "Куди їдете?",
+    label: "Адреса або місце",
+    placeholder: "Наприклад, вулиця Драгоманова",
+    minChars: "Введіть щонайменше 3 символи.",
+    loading: "Шукаю…",
+    empty: "Нічого не знайдено. Спробуйте іншу адресу або виберіть місце на карті.",
+    degraded: "Пошук адрес зараз недоступний. Поставте пін на карті кнопкою «Вибрати на карті».",
+    results: "Результати пошуку",
+  },
+  destination: {
+    title: "Пункт призначення",
+    none: "Пункт ще не вибрано.",
+    pick: "Вибрати на карті",
+    picking: "Натисніть на карті в потрібному місці",
+    cancel: "Скасувати вибір",
+    reset: "Скинути",
+    mapPoint: "Точка на карті ({{lat}}, {{lng}})",
+    pinLabel: "Пункт призначення: {{label}}",
+    dragHint: "Пін можна перетягнути.",
   },
   colorMode: {
     title: "Розфарбування",
@@ -17,7 +40,7 @@ export const uk = {
   },
   legend: {
     title: "Тарифні зони",
-    perHour: (rate: number) => `${rate} грн/год`,
+    perHour: "{{rate}} грн/год",
     free: "Безкоштовне паркування (OpenStreetMap)",
     freeHint: "пунктирна лінія",
     demoOccupancy: "Завантаженість на сайті змодельована (демо-дані).",
@@ -25,6 +48,8 @@ export const uk = {
     occupancyLow: "вільно",
     occupancyHigh: "майже повно",
     occupancyNone: "немає даних",
+    cluster:
+      "Кружечок із числом — кілька майданчиків; колір кільця — переважна зона. Натисніть, щоб наблизити.",
   },
   site: {
     close: "Закрити",
@@ -58,3 +83,5 @@ export const uk = {
     lots: "Майданчики: parking.lviv.ua (© ЛКП «Львівавтодор»)",
   },
 };
+
+export type Translation = typeof uk;

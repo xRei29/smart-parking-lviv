@@ -119,18 +119,21 @@ smart-parking/
 | `user_vehicles` | user_id, vehicle_id, role (`OWNER`/`SHARED_DRIVER`) |
 | `tariffs` | id, name, rate_uah_per_hour, billing_step_min, paid_windows (jsonb), max_stay_min (nullable) |
 | `holidays` | date, name |
-| `zones` | id, name, geom MultiLineString, tariff_id, effective_length_m, capacity |
-| `zone_exclusions` | id, zone_id, geom (заборонені відрізки: виїзди, переходи) |
-| `parking_candidates` | id, zone_id, geom Point, seq, capacity_share (GIST-індекс по geom) |
-| `occupancy_profiles` | zone_id, day_type (`weekday`/`saturday`/`sunday_holiday`), hour 0..23, occupancy 0..1 |
-| `parking_sessions` | id, user_id, vehicle_id, zone_id, started_at, stopped_at, status (`ACTIVE`/`COMPLETED`), fee_uah |
+| `tariff_zones` | id, code (`I`–`V`, `T` — туристичне), name, short_name, color, sort_order, tariff_id (зона — атрибут майданчика, **без полігонів**) |
+| `parking_sites` | id, code (UNIQUE: `real:B1000` / `osm:w123`), source (`real`/`osm`), name, address, kind (`street`/`lot`/`multi_storey`/`underground`/`point`), geom (лінія, полігон або точка), centroid, capacity, capacity_disabled, source_disabled (`official`/`osm`/`modelled`), quality (`official`/`tagged`/`estimated`), tariff_zone_id (NULL = безкоштовно), ev_places, disabled_geo, schedule_text, is_demo |
+| `zone_exclusions` | id, site_id, geom (заборонені відрізки: виїзди, переходи), reason — лише для вуличних OSM-майданчиків |
+| `parking_candidates` | id, site_id, geom Point, seq, capacity_share (GIST-індекс по geom) |
+| `occupancy_profiles` | site_id, day_type (`weekday`/`saturday`/`sunday_holiday`), hour 0..23, occupancy 0..1 (**змодельовані демо-дані**) |
+| `parking_sessions` | id, user_id, vehicle_id, site_id, started_at, stopped_at, status (`ACTIVE`/`COMPLETED`), fee_uah |
 | `payments` | id, user_id, target_type (`session`/`fine`), target_id, amount_uah, status, idempotency_key, provider_ref; UNIQUE(user_id, idempotency_key) |
-| `fines` | id, vehicle_id, inspector_id, zone_id, issued_at, due_at, amount_uah, status |
+| `fines` | id, vehicle_id, inspector_id, site_id, issued_at, due_at, amount_uah, status |
 | `plan_requests` | id, request jsonb, result jsonb, computed_ms |
 
-**Місткість зони:** `L_eff = довжина(zone) − довжина(exclusions)`, `capacity = floor(L_eff / (L_car + S))`, де `L_car = 4.5 м`, `S = 1.0 м` (значення у конфігу).
+**Місткість майданчика:** для офіційних майданчиків міста — число з каталогу (`places`). Для вуличних OSM-ділянок `capacity = floor(L_eff / (L_car + S))` на кожну сторону з паркуванням, де `L_eff = довжина − виключення`, `L_car = 4.5 м`, `S = 1.0 м` (значення у конфігу); для полігонів `площа / 25 м²`; мінімум 2. Теги OSM `capacity` мають пріоритет. Місця для людей з інвалідністю — з даних, інакше `round(capacity × 0.12)` (позначка `modelled`).
 
-**Кандидати паркування:** для кожної компоненти (`ST_Dump`) лінії зони після віднімання виключень розставити точки кожні ~50 м (`ST_LineInterpolatePoints`); `capacity_share = крок / 5.5 м`.
+**Кандидати паркування:** уздовж ліній по середині кожного відрізка (після виключень) кожні ~50 м (`ST_LineInterpolatePoint`), частки місць у сумі дорівнюють місткості; у полігонах — сітка 50 м, мінімум одна точка; для точки — вона сама.
+
+> Редакція Фази 1: замість згенерованих «зон» основою є 135 офіційних майданчиків міста (`/api/lots`, знімок у `data/real/`), OSM — доповнення (безкоштовні майданчики), тарифна зона — атрибут майданчика. Згенеровані зони збережені в `data/generated/` як запасний варіант. Див. `docs/DECISIONS.md`.
 
 ---
 
@@ -304,9 +307,11 @@ interface DistanceProvider {
 ## 11. Дані та сидинг
 
 - **OSM:** завантажити витяг України, обрізати за bbox Львова, підготувати для OSRM профілів foot і car (скрипт у `infra/osrm`).
-- **Зони:** оцифрувати 15–20 «синіх ліній» у центрі Львова (QGIS або geojson.io), зберегти в `data/zones.geojson`. Додати 2–4 виключення для прикладу. Якщо оцифрувати неможливо, згенерувати зони вздовж реальних вулиць центру за OSM-геометрією й позначити як демо.
-- **Тарифи та свята:** `data/seed/` (демо-значення).
-- **Завантаженість:** скрипт генерує `occupancy_profiles` для кожної зони за годинами та типом дня: пік вдень у центрі, нижча на околицях, невеликий шум; зафіксований seed генератора.
+- **Майданчики (основа):** офіційний каталог міста — разовий знімок `https://parking.lviv.ua/api/lots` у `data/real/lots.snapshot.json` (135 майданчиків, без платіжних посилань); `pnpm sites:import-real` будує `data/real/sites.real.geojson` і `data/real/zones.json`. Додаток під час роботи не звертається до сайту.
+- **Майданчики (доповнення):** `pnpm sites:extract` і `pnpm sites:build` беруть з OSM паркування, яких немає в каталозі (безкоштовні), у `data/osm/parking.sites.geojson` (~1,4 тис.). Власний файл `data/sites.real.geojson` (формат — `docs/SITES_FORMAT.md`) має пріоритет.
+- **Згенеровані зони:** `pnpm zones:generate` створює демо-зони по всьому місту (архів у `data/generated/`; сидер їх не завантажує).
+- **Тарифи та свята:** тарифи й графіки беруться з каталогу міста; свята — `data/seed/holidays.json` (демо-значення).
+- **Завантаженість:** `occupancy_profiles` для кожного майданчика за годинами та типом дня: пік вдень залежно від зони, нижча на околицях, невеликий шум; зафіксований seed. Це **демо-дані**: місто не публікує реальної завантаженості.
 - `pnpm db:migrate && pnpm db:seed` має відтворювати базу з нуля.
 
 ---
@@ -329,7 +334,7 @@ interface DistanceProvider {
 | Фаза | День | Завдання | Готово, коли |
 |---|---|---|---|
 | 0. Каркас | 1 | Моноріпо, Docker Compose з PostGIS, міграції, CI, `.env.example`, скелети api та web | `pnpm dev` піднімає api та web, база мігрується |
-| 1. Дані | 2 | OSRM для Львова, `zones.geojson`, сидер, генерація кандидатів, симулятор завантаженості | запит до OSRM дає час пішки; `parking_candidates` заповнена |
+| 1. Дані | 2 | OSRM для Львова, імпорт 135 офіційних майданчиків міста + OSM-доповнення, сидер, кандидати, симулятор завантаженості, `GET /sites`, `GET /zones`, карта (кластери, деталі, пошук адреси) | запит до OSRM дає час пішки; `parking_candidates` заповнена; карта показує майданчики за зонами |
 | 2. Тарифи | 3 | `computeFee` + усі тести розділу 6 | тести зелені |
 | 3. Веб-каркас | 4 | Дизайн-токени, layout, карта із зонами за завантаженістю, картка зони | сторінка показує зони та тариф |
 | 4. Оптимізатор v1 | 5 | `DistanceProvider` (OSRM + Haversine), одна парковка, `POST /plans` | запит із 2 точками повертає варіант < 2 с |

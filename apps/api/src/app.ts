@@ -1,6 +1,8 @@
 import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerErrorHandlers } from "./errors.js";
+import { registerGeocodeRoutes } from "./modules/geocode/routes.js";
+import type { GeocodeService } from "./modules/geocode/service.js";
 import { registerSitesRoutes } from "./modules/sites/routes.js";
 import type { SitesService } from "./modules/sites/service.js";
 
@@ -10,6 +12,8 @@ export interface AppDeps {
   checkDb: () => Promise<void>;
   /** Parking sites and tariff zones; omitted in tests that only need /health. */
   sites?: SitesService;
+  /** Address search; omitted in tests that do not need it. */
+  geocode?: GeocodeService;
   logger?: boolean;
 }
 
@@ -31,6 +35,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   if (deps.sites) registerSitesRoutes(app, deps.sites);
+  if (deps.geocode) registerGeocodeRoutes(app, deps.geocode);
 
   return app;
 }

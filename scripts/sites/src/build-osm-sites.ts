@@ -6,6 +6,7 @@
 // REAL_OVERLAP_RADIUS_M to an official lot are dropped; the rest are free parking (no tariff zone).
 // Output (committed): data/osm/parking.sites.geojson, data/osm/parking.exclusions.geojson
 // and the report docs/osm-parking-report.md.
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import {
   areaCapacity,
@@ -83,6 +84,11 @@ const stats = {
 
 // ---- load -------------------------------------------------------------------------------
 
+if (!existsSync(PARKING_RAW_FILE)) {
+  throw new Error(
+    "data/osm/parking.raw.geojson not found. Run `pnpm osrm:prepare`, `pnpm zones:extract` and `pnpm sites:extract` first.",
+  );
+}
 const raw = (JSON.parse(await readFile(PARKING_RAW_FILE, "utf8")) as { features: RawFeature[] })
   .features;
 const roadFeatures = await readFeatures();

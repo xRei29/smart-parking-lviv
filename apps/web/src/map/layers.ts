@@ -68,4 +68,10 @@ export const lineWidth = (scale: number): ExpressionSpecification => [
 ];
 
 /** Layers that can be clicked: the wide invisible "hit" layer makes thin lines easy to tap. */
-export const CLICKABLE_LAYERS = ["sites-hit", "sites-fill", "sites-points"];
+export const CLICKABLE_LAYERS = [
+  "sites-hit",
+  "sites-fill",
+  "sites-points",
+  "clusters",
+  "cluster-single",
+];

@@ -9,7 +9,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "extract": "tsx src/extract-parking.ts",
-    "build": "tsx src/build-osm-sites.ts"
+    "build-osm": "tsx src/build-osm-sites.ts"
   },
   "dependencies": {
     "@smart-parking/domain": "workspace:*",
