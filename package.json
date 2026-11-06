@@ -16,7 +16,8 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "db:migrate": "pnpm --filter @smart-parking/api db:migrate",
-    "db:seed": "pnpm --filter @smart-parking/api db:seed"
+    "db:seed": "pnpm --filter @smart-parking/api db:seed",
+    "osrm:prepare": "node infra/osrm/prepare.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -18,3 +18,9 @@ Thumbs.db
 
 # Local data
 infra/osrm/data/
+
+# Large OSM downloads and generated routing graphs (also covered by infra/osrm/data/)
+*.osm.pbf
+*.osm.pbf.part
+*.osrm
+*.osrm.*
