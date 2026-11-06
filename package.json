@@ -17,7 +17,10 @@
     "typecheck": "pnpm -r typecheck",
     "db:migrate": "pnpm --filter @smart-parking/api db:migrate",
     "db:seed": "pnpm --filter @smart-parking/api db:seed",
-    "osrm:prepare": "node infra/osrm/prepare.mjs"
+    "osrm:prepare": "node infra/osrm/prepare.mjs",
+    "zones:extract": "pnpm --filter @smart-parking/zones extract",
+    "zones:centers": "pnpm --filter @smart-parking/zones centers",
+    "zones:generate": "pnpm --filter @smart-parking/zones generate"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

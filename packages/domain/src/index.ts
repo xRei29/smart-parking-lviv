@@ -2,3 +2,6 @@
 // This package must not depend on the database, React, or the network.
 
 export const DOMAIN_PACKAGE = "@smart-parking/domain";
+
+export * from "./parkingConfig.js";
+export * from "./capacity.js";
