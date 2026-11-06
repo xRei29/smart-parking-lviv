@@ -1,7 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { SiteFeature } from "./api";
 import { uk } from "./i18n/uk";
+import { ColorModeToggle } from "./map/ColorModeToggle";
+import type { ColorMode } from "./map/layers";
 import { Legend } from "./map/Legend";
 import { MapView, type MapStatus } from "./map/MapView";
+import { SiteDetails } from "./map/SiteDetails";
 
 const INITIAL_STATUS: MapStatus = {
   loading: true,
@@ -17,6 +21,17 @@ const INITIAL_STATUS: MapStatus = {
  */
 export function App() {
   const [status, setStatus] = useState<MapStatus>(INITIAL_STATUS);
+  const [colorMode, setColorMode] = useState<ColorMode>("zone");
+  const [selected, setSelected] = useState<SiteFeature | null>(null);
+
+  // Escape closes the details of the selected site.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   let state: string;
   if (status.error) state = uk.panel.error;
@@ -26,11 +41,16 @@ export function App() {
 
   return (
     <div className="relative h-dvh w-full overflow-hidden">
-      <MapView onStatus={setStatus} />
+      <MapView
+        colorMode={colorMode}
+        selected={selected}
+        onSelect={setSelected}
+        onStatus={setStatus}
+      />
 
       <aside
         aria-label={uk.appTitle}
-        className="absolute inset-x-0 bottom-0 max-h-[38dvh] overflow-y-auto rounded-t-card border-t border-line bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg md:inset-y-0 md:left-0 md:right-auto md:max-h-none md:w-80 md:rounded-none md:border-r md:border-t-0"
+        className="absolute inset-x-0 bottom-0 max-h-[46dvh] overflow-y-auto rounded-t-card border-t border-line bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg md:inset-y-0 md:left-0 md:right-auto md:max-h-none md:w-80 md:rounded-none md:border-r md:border-t-0"
       >
         <h1 className="mb-1 text-lg font-bold">{uk.appTitle}</h1>
         <p role="status" aria-live="polite" className="mb-3 text-sm text-ink-muted">
@@ -47,7 +67,14 @@ export function App() {
         )}
         {status.truncated && <p className="mb-3 text-sm">{uk.panel.truncated}</p>}
 
-        <Legend />
+        {selected ? (
+          <SiteDetails site={selected} onClose={() => setSelected(null)} />
+        ) : (
+          <p className="mb-3 text-sm text-ink-muted">{uk.site.hint}</p>
+        )}
+
+        <ColorModeToggle value={colorMode} onChange={setColorMode} />
+        <Legend colorMode={colorMode} />
 
         <p className="mt-3 rounded-card bg-warning-bg px-3 py-2 text-sm text-warning-text">
           {uk.legend.demoOccupancy}
