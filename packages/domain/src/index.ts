@@ -10,3 +10,4 @@ export * from "./parkingTags.js";
 export * from "./siteCapacity.js";
 export * from "./occupancy.js";
 export * from "./dayType.js";
+export * from "./computeFee.js";
