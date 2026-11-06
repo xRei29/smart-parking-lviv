@@ -44,8 +44,10 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
+
+      # Migrations and seeding run on an empty PostGIS database (also needed by integration tests).
+      - run: pnpm db:migrate
+      - run: pnpm db:seed
+
       - run: pnpm test
       - run: pnpm build
-
-      # Proves migrations run on an empty PostGIS database.
-      - run: pnpm db:migrate

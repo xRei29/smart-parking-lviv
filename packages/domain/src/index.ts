@@ -8,3 +8,4 @@ export * from "./capacity.js";
 export * from "./schedule.js";
 export * from "./parkingTags.js";
 export * from "./siteCapacity.js";
+export * from "./occupancy.js";

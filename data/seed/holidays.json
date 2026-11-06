@@ -1,0 +1,12 @@
+{
+  "_note": "DEMO list of public holidays for 2026. Verify against the official calendar before real use.",
+  "holidays": [
+    { "date": "2026-01-01", "name": "Новий рік" },
+    { "date": "2026-04-12", "name": "Великдень" },
+    { "date": "2026-05-31", "name": "Трійця" },
+    { "date": "2026-06-28", "name": "День Конституції України" },
+    { "date": "2026-08-24", "name": "День Незалежності України" },
+    { "date": "2026-10-01", "name": "День захисників і захисниць України" },
+    { "date": "2026-12-25", "name": "Різдво Христове" }
+  ]
+}
