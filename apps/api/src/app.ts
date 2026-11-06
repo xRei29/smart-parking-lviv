@@ -1,10 +1,15 @@
 import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
+import { registerErrorHandlers } from "./errors.js";
+import { registerSitesRoutes } from "./modules/sites/routes.js";
+import type { SitesService } from "./modules/sites/service.js";
 
 export interface AppDeps {
   corsOrigins: string[];
   /** Resolves when the database is reachable, rejects otherwise. */
   checkDb: () => Promise<void>;
+  /** Parking sites and tariff zones; omitted in tests that only need /health. */
+  sites?: SitesService;
   logger?: boolean;
 }
 
@@ -12,6 +17,7 @@ export interface AppDeps {
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: deps.logger ?? false });
 
+  registerErrorHandlers(app);
   await app.register(cors, { origin: deps.corsOrigins, credentials: true });
 
   app.get("/health", async (_request, reply) => {
@@ -23,6 +29,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       return reply.code(503).send({ status: "degraded", db: "down" });
     }
   });
+
+  if (deps.sites) registerSitesRoutes(app, deps.sites);
 
   return app;
 }

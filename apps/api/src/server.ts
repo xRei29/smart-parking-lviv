@@ -1,6 +1,8 @@
 import { buildApp } from "./app.js";
 import { createDb, pingDb } from "./db/client.js";
 import { loadEnv } from "./env.js";
+import { createSitesRepo } from "./modules/sites/repo.js";
+import { createSitesService } from "./modules/sites/service.js";
 
 const env = loadEnv();
 const db = createDb(env.DATABASE_URL);
@@ -8,6 +10,7 @@ const db = createDb(env.DATABASE_URL);
 const app = await buildApp({
   corsOrigins: env.CORS_ORIGINS,
   checkDb: () => pingDb(db),
+  sites: createSitesService(createSitesRepo(db)),
   logger: true,
 });
 
