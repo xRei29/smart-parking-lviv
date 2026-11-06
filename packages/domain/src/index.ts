@@ -5,3 +5,4 @@ export const DOMAIN_PACKAGE = "@smart-parking/domain";
 
 export * from "./parkingConfig.js";
 export * from "./capacity.js";
+export * from "./schedule.js";

@@ -1,0 +1,21 @@
+{
+  "name": "@smart-parking/sites",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch-real": "tsx src/fetch-real.ts",
+    "import-real": "tsx src/import-real.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@smart-parking/domain": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.0"
+  }
+}

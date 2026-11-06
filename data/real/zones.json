@@ -1,0 +1,130 @@
+{
+ "source": "https://parking.lviv.ua/api/lots",
+ "fetchedAt": "2026-11-06T20:55:38.194Z",
+ "zones": [
+  {
+   "code": "I",
+   "key": "zone_1",
+   "name": "I зона",
+   "shortName": "Зона B1",
+   "color": "#E87D0D",
+   "priceUahPerHour": 45,
+   "scheduleText": "Щоденно 08:00–20:00",
+   "paidWindow": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "from": "08:00",
+    "to": "20:00"
+   }
+  },
+  {
+   "code": "II",
+   "key": "zone_2",
+   "name": "II зона",
+   "shortName": "Зона B2",
+   "color": "#009645",
+   "priceUahPerHour": 35,
+   "scheduleText": "Щоденно 08:00–20:00",
+   "paidWindow": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "from": "08:00",
+    "to": "20:00"
+   }
+  },
+  {
+   "code": "III",
+   "key": "zone_3",
+   "name": "III зона",
+   "shortName": "Зона B3",
+   "color": "#1580C3",
+   "priceUahPerHour": 30,
+   "scheduleText": "Пн.–пт. 08:00–20:00",
+   "paidWindow": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "from": "08:00",
+    "to": "20:00"
+   }
+  },
+  {
+   "code": "IV",
+   "key": "zone_4",
+   "name": "IV зона",
+   "shortName": "Зона B4",
+   "color": "#9C1A87",
+   "priceUahPerHour": 20,
+   "scheduleText": "Пн.–пт. 08:00–20:00",
+   "paidWindow": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "from": "08:00",
+    "to": "20:00"
+   }
+  },
+  {
+   "code": "V",
+   "key": "zone_5",
+   "name": "V зона",
+   "shortName": "Зона B5",
+   "color": "#C73418",
+   "priceUahPerHour": 55,
+   "scheduleText": "Щоденно 08:00–20:00",
+   "paidWindow": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "from": "08:00",
+    "to": "20:00"
+   }
+  },
+  {
+   "code": "T",
+   "key": "zone_tourist",
+   "name": "Майданчики для туристичних автобусів",
+   "shortName": "Туристичне паркування",
+   "color": "#206E73",
+   "priceUahPerHour": 100,
+   "scheduleText": "Пт.–нд. 08:00–20:00",
+   "paidWindow": {
+    "days": [
+     5,
+     6,
+     7
+    ],
+    "from": "08:00",
+    "to": "20:00"
+   }
+  }
+ ]
+}

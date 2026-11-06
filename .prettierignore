@@ -9,3 +9,6 @@ PLAN.md
 data/**/*.geojson
 docs/generated-sites-coverage.geojson
 docs/generated-sites-report.md
+data/real/*.geojson
+docs/real-sites-report.md
+data/real/zones.json

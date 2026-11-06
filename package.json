@@ -20,7 +20,9 @@
     "osrm:prepare": "node infra/osrm/prepare.mjs",
     "zones:extract": "pnpm --filter @smart-parking/zones extract",
     "zones:centers": "pnpm --filter @smart-parking/zones centers",
-    "zones:generate": "pnpm --filter @smart-parking/zones generate"
+    "zones:generate": "pnpm --filter @smart-parking/zones generate",
+    "sites:fetch-real": "pnpm --filter @smart-parking/sites fetch-real",
+    "sites:import-real": "pnpm --filter @smart-parking/sites import-real"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
