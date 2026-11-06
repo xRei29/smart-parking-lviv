@@ -1,1 +1,64 @@
 @import "tailwindcss";
+
+/* Design tokens: colors, radii and spacing live here and nowhere else. */
+:root {
+  --surface: #ffffff;
+  --surface-muted: #f3f4f6;
+  --text: #111827;
+  --text-muted: #4b5563;
+  --border: #d1d5db;
+  --accent: #1d4ed8;
+  --warning-bg: #fef3c7;
+  --warning-text: #78350f;
+  --radius: 12px;
+  --tap: 44px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #1f2937;
+    --surface-muted: #111827;
+    --text: #f9fafb;
+    --text-muted: #d1d5db;
+    --border: #4b5563;
+    --accent: #93c5fd;
+    --warning-bg: #422006;
+    --warning-text: #fde68a;
+  }
+}
+
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-ink: var(--text);
+  --color-ink-muted: var(--text-muted);
+  --color-line: var(--border);
+  --color-accent: var(--accent);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-text: var(--warning-text);
+  --radius-card: var(--radius);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--surface-muted);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+
+/* Minimum touch target size for buttons and links. */
+button,
+a {
+  min-height: var(--tap);
+}

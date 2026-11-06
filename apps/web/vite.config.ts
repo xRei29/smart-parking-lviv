@@ -9,6 +9,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    // MapLibre 6 starts its own web worker; Vite must not pre-bundle it, or the worker URL breaks.
+    optimizeDeps: { exclude: ["maplibre-gl"] },
     server: {
       port: Number(env.WEB_PORT ?? 5173),
       strictPort: true,

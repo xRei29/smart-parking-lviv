@@ -24,7 +24,8 @@
     "sites:fetch-real": "pnpm --filter @smart-parking/sites fetch-real",
     "sites:import-real": "pnpm --filter @smart-parking/sites import-real",
     "sites:extract": "pnpm --filter @smart-parking/sites extract",
-    "sites:build": "pnpm --filter @smart-parking/sites build"
+    "sites:build": "pnpm --filter @smart-parking/sites build",
+    "map:fetch-style": "pnpm --filter @smart-parking/web map:fetch-style"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

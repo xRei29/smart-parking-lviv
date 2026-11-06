@@ -1,26 +1,63 @@
-import { useQuery } from "@tanstack/react-query";
-import { fetchHealth } from "./api";
+import { useState } from "react";
+import { uk } from "./i18n/uk";
+import { Legend } from "./map/Legend";
+import { MapView, type MapStatus } from "./map/MapView";
 
-// Placeholder screen for Phase 0. UI strings move to i18next translation files in Phase 3.
+const INITIAL_STATUS: MapStatus = {
+  loading: true,
+  error: false,
+  count: 0,
+  truncated: false,
+  retry: () => {},
+};
+
+/**
+ * Full-screen map. The panel is on the left on desktop and a bottom sheet on phones
+ * (390 px and up), with room for the device safe area.
+ */
 export function App() {
-  const { data, isPending, isError } = useQuery({ queryKey: ["health"], queryFn: fetchHealth });
+  const [status, setStatus] = useState<MapStatus>(INITIAL_STATUS);
 
-  let statusText = "Перевірка зв'язку з сервером…";
-  if (isError) statusText = "Сервер недоступний";
-  else if (data) {
-    statusText = data.db === "up" ? "Сервер і база працюють" : "Сервер працює, база недоступна";
-  }
+  let state: string;
+  if (status.error) state = uk.panel.error;
+  else if (status.loading && status.count === 0) state = uk.panel.loading;
+  else if (status.count === 0) state = uk.panel.empty;
+  else state = uk.panel.visible(status.count);
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">
-      <h1 className="text-2xl font-bold">Smart Parking Lviv</h1>
-      <p
-        role="status"
-        aria-busy={isPending}
-        className="rounded-lg border border-slate-300 p-4 text-base"
+    <div className="relative h-dvh w-full overflow-hidden">
+      <MapView onStatus={setStatus} />
+
+      <aside
+        aria-label={uk.appTitle}
+        className="absolute inset-x-0 bottom-0 max-h-[38dvh] overflow-y-auto rounded-t-card border-t border-line bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg md:inset-y-0 md:left-0 md:right-auto md:max-h-none md:w-80 md:rounded-none md:border-r md:border-t-0"
       >
-        {statusText}
-      </p>
-    </main>
+        <h1 className="mb-1 text-lg font-bold">{uk.appTitle}</h1>
+        <p role="status" aria-live="polite" className="mb-3 text-sm text-ink-muted">
+          {state}
+        </p>
+        {status.error && (
+          <button
+            type="button"
+            onClick={status.retry}
+            className="mb-3 rounded-card border border-line px-4 font-medium"
+          >
+            {uk.panel.retry}
+          </button>
+        )}
+        {status.truncated && <p className="mb-3 text-sm">{uk.panel.truncated}</p>}
+
+        <Legend />
+
+        <p className="mt-3 rounded-card bg-warning-bg px-3 py-2 text-sm text-warning-text">
+          {uk.legend.demoOccupancy}
+        </p>
+        <p className="mt-3 text-xs text-ink-muted">
+          {uk.attribution.osm}
+          <br />
+          {uk.attribution.lots}
+        </p>
+      </aside>
+    </div>
   );
 }
