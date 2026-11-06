@@ -12,3 +12,5 @@ docs/generated-sites-report.md
 data/real/*.geojson
 docs/real-sites-report.md
 data/real/zones.json
+data/osm/*.geojson
+docs/osm-parking-report.md

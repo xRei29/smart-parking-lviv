@@ -22,7 +22,9 @@
     "zones:centers": "pnpm --filter @smart-parking/zones centers",
     "zones:generate": "pnpm --filter @smart-parking/zones generate",
     "sites:fetch-real": "pnpm --filter @smart-parking/sites fetch-real",
-    "sites:import-real": "pnpm --filter @smart-parking/sites import-real"
+    "sites:import-real": "pnpm --filter @smart-parking/sites import-real",
+    "sites:extract": "pnpm --filter @smart-parking/sites extract",
+    "sites:build": "pnpm --filter @smart-parking/sites build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

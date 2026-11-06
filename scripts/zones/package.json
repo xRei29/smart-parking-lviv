@@ -15,5 +15,11 @@
   },
   "dependencies": {
     "@smart-parking/domain": "workspace:*"
+  },
+  "exports": {
+    "./geo": "./src/geo.ts",
+    "./osm": "./src/osm.ts",
+    "./roads": "./src/roads.ts",
+    "./config": "./src/config.ts"
   }
 }

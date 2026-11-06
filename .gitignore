@@ -28,3 +28,4 @@ infra/osrm/data/
 # Raw/imported third-party data that is not committed
 data/import/
 data/osm/parking.raw.geojson
+data/osm/parking.osm.pbf
