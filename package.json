@@ -25,6 +25,7 @@
     "sites:import-real": "pnpm --filter @smart-parking/sites import-real",
     "sites:extract": "pnpm --filter @smart-parking/sites extract",
     "sites:build": "pnpm --filter @smart-parking/sites build-osm",
+    "e2e": "pnpm --filter @smart-parking/e2e e2e",
     "experiments:run": "pnpm --filter @smart-parking/experiments experiment",
     "experiments:load": "pnpm --filter @smart-parking/experiments loadtest",
     "map:fetch-style": "pnpm --filter @smart-parking/web map:fetch-style"

@@ -27,6 +27,11 @@ jobs:
     env:
       # Test-only values; real secrets never live in the repository.
       DATABASE_URL: postgresql://smart_parking:ci_password@localhost:5433/smart_parking
+      JWT_SECRET: ci-test-jwt-secret-0123456789abcdef0123456789
+      ENCRYPTION_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+      SERVER_SECRET: ci-test-server-secret-0123456789abcdef0123456789
+      DEMO_INSPECTOR_PASSWORD: ci-demo-inspector-123
+      DEMO_ADMIN_PASSWORD: ci-demo-admin-123
 
     steps:
       - uses: actions/checkout@v4
@@ -51,3 +56,16 @@ jobs:
 
       - run: pnpm test
       - run: pnpm build
+
+      # End-to-end tests: the API and the web server are started by Playwright itself.
+      # OSRM is not running in CI, so the planner uses its straight-line fallback.
+      - run: pnpm --filter @smart-parking/e2e exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7

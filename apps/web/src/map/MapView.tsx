@@ -295,7 +295,14 @@ export function MapView({
       initialViewState={START_VIEW}
       minZoom={10}
       maxZoom={19}
-      onLoad={updateBbox}
+      onLoad={(event) => {
+        updateBbox(event);
+        // Development and test builds only: lets the end-to-end tests find a site on the
+        // screen. The branch is removed from the production build.
+        if (import.meta.env.DEV) {
+          (window as unknown as { __smartParkingMap?: unknown }).__smartParkingMap = event.target;
+        }
+      }}
       onMoveEnd={updateBbox}
       interactiveLayerIds={CLICKABLE_LAYERS}
       onClick={handleClick}
