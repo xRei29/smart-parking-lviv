@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Place, PlanLabel, PlanResponse, SiteFeature } from "./api";
 import { Navigate, Route, Routes, useLocation } from "react-router";
+import { FinesPage } from "./account/FinesPage";
+import { LoginPage } from "./account/LoginPage";
 import { PanelNav } from "./account/PanelNav";
 import { PaymentsPage } from "./account/PaymentsPage";
 import { SessionPage } from "./account/SessionPage";
@@ -12,6 +14,8 @@ import type { ColorMode } from "./map/layers";
 import { Legend } from "./map/Legend";
 import { MapView, type FitRequest, type FocusRequest, type MapStatus } from "./map/MapView";
 import { SiteDetails } from "./map/SiteDetails";
+import { AdminPage } from "./staff/AdminPage";
+import { InspectorPage } from "./staff/InspectorPage";
 import { PlannerPanel } from "./plan/PlannerPanel";
 import { planBounds } from "./plan/routes";
 import {
@@ -43,7 +47,8 @@ const PLACE_ZOOM = 16;
 export function App() {
   const { t } = useTranslation();
   const isDesktop = useIsDesktop();
-  const onPlanner = useLocation().pathname === "/";
+  const path = useLocation().pathname;
+  const onPlanner = path === "/";
   const [status, setStatus] = useState<MapStatus>(INITIAL_STATUS);
   const [colorMode, setColorMode] = useState<ColorMode>("zone");
   const [selected, setSelected] = useState<SiteFeature | null>(null);
@@ -194,6 +199,10 @@ export function App() {
           <Route path="session" element={<SessionPage />} />
           <Route path="vehicles" element={<VehiclesPage />} />
           <Route path="payments" element={<PaymentsPage />} />
+          <Route path="fines" element={<FinesPage />} />
+          <Route path="login" element={<LoginPage />} />
+          <Route path="inspector" element={<InspectorPage site={selected} />} />
+          <Route path="admin" element={<AdminPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
 

@@ -14,6 +14,12 @@ const BY_CODE: Record<string, string> = {
   nothing_to_pay: "errors.nothingToPay",
   unauthorized: "errors.unauthorized",
   not_found: "errors.notFound",
+  invalid_credentials: "errors.invalidCredentials",
+  forbidden: "errors.forbidden",
+  no_violation: "errors.noViolation",
+  fine_exists: "errors.fineExists",
+  overlapping_windows: "errors.overlappingWindows",
+  invalid_request: "errors.invalidRequest",
 };
 
 /** i18n key of the message for an error. */

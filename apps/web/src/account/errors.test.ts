@@ -31,6 +31,12 @@ describe("errorKey", () => {
       "nothing_to_pay",
       "unauthorized",
       "not_found",
+      "invalid_credentials",
+      "forbidden",
+      "no_violation",
+      "fine_exists",
+      "overlapping_windows",
+      "invalid_request",
     ];
     for (const code of codes) {
       const key = errorKey(new ApiRequestError(400, code, "x"));

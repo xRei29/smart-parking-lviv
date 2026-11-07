@@ -110,23 +110,29 @@ export const fetchQuote = (siteId: number, durationMin: number) =>
 export const fetchPayments = async (): Promise<Payment[]> =>
   (await apiClient.json<{ payments: Payment[] }>("/payments")).payments;
 
+export type PayTarget = { kind: "session" | "fine"; id: number };
+
 /**
- * Pays a completed session. A 402 (declined card) still carries the failed payment, so it is
- * returned instead of thrown: the screen shows "declined" and offers a retry with a new key.
+ * Pays a completed session or a fine. A 402 (declined card) still carries the failed payment,
+ * so it is returned instead of thrown: the screen shows "declined" and offers a retry.
  */
-export async function paySession(
-  sessionId: number,
+export async function payTarget(
+  target: PayTarget,
   idempotencyKey: string,
   cardToken?: string,
 ): Promise<Payment> {
+  const headers = { "x-idempotency-key": idempotencyKey };
+  const card = cardToken ? { cardToken } : {};
   try {
-    return (
-      await apiClient.post<{ payment: Payment }>(
-        "/payments",
-        { targetType: "session", targetId: sessionId, ...(cardToken ? { cardToken } : {}) },
-        { "x-idempotency-key": idempotencyKey },
-      )
-    ).payment;
+    const answer =
+      target.kind === "session"
+        ? await apiClient.post<{ payment: Payment }>(
+            "/payments",
+            { targetType: "session", targetId: target.id, ...card },
+            headers,
+          )
+        : await apiClient.post<{ payment: Payment }>(`/fines/${target.id}/pay`, card, headers);
+    return answer.payment;
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 402) {
       const payment = (error.body as { payment?: Payment } | null)?.payment;
@@ -135,3 +141,25 @@ export async function paySession(
     throw error;
   }
 }
+
+export interface Fine {
+  id: number;
+  plate: string;
+  site: { id: number; name: string };
+  issuedAt: string;
+  dueAt: string;
+  status: "ISSUED" | "PAID";
+  note: string | null;
+  amountUah: number;
+  /** What must be paid now (with the discount while it lasts). */
+  amountDueUah: number;
+  discounted: boolean;
+  discountUntil: string;
+}
+
+export const fetchMyFines = async (): Promise<Fine[]> =>
+  (await apiClient.json<{ fines: Fine[] }>("/fines/my")).fines;
+
+/** Sign-in as a demo role; inspector and admin need their password. */
+export const login = (role: AuthUser["role"], password?: string): Promise<unknown> =>
+  apiClient.post("/auth/demo-login", { role, ...(password ? { password } : {}) });

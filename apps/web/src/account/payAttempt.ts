@@ -11,9 +11,9 @@ export class PayAttempts {
 
   constructor(private readonly newKey: KeyFactory = () => crypto.randomUUID()) {}
 
-  /** The key for this session and card; the same one until `settle` is called. */
-  keyFor(sessionId: number, cardToken: string | undefined): string {
-    const slot = `${sessionId}:${cardToken ?? ""}`;
+  /** The key for this target ("session:5", "fine:5") and card; the same one until `settle` is called. */
+  keyFor(target: string | number, cardToken: string | undefined): string {
+    const slot = `${target}:${cardToken ?? ""}`;
     let key = this.keys.get(slot);
     if (!key) {
       key = this.newKey();
@@ -23,7 +23,7 @@ export class PayAttempts {
   }
 
   /** The attempt got a definite answer: forget its key. */
-  settle(sessionId: number, cardToken: string | undefined): void {
-    this.keys.delete(`${sessionId}:${cardToken ?? ""}`);
+  settle(target: string | number, cardToken: string | undefined): void {
+    this.keys.delete(`${target}:${cardToken ?? ""}`);
   }
 }

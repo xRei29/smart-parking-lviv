@@ -15,6 +15,11 @@ describe("PayAttempts", () => {
     expect(attempts.keyFor(1, undefined)).not.toBe(first);
   });
 
+  it("a session and a fine with the same number do not share a key", () => {
+    const attempts = new PayAttempts(factory());
+    expect(attempts.keyFor("session:5", undefined)).not.toBe(attempts.keyFor("fine:5", undefined));
+  });
+
   it("uses separate keys for different sessions and different cards", () => {
     const attempts = new PayAttempts(factory());
     const a = attempts.keyFor(1, undefined);

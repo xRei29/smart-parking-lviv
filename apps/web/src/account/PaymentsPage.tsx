@@ -56,7 +56,7 @@ function PaymentsContent() {
               <p className="text-xs text-ink-muted">
                 {t("payments.forSession", { id: session.id })} · {session.plate}
               </p>
-              <PayButton sessionId={session.id} amountUah={session.feeUah} />
+              <PayButton target={{ kind: "session", id: session.id }} amountUah={session.feeUah} />
             </li>
           ))}
         </ul>

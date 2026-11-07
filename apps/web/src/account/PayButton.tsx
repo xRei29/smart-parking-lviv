@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatUah } from "../plan/format";
-import { paySession } from "./accountApi";
+import { payTarget, type PayTarget } from "./accountApi";
 import { errorKey } from "./errors";
 import { PayAttempts } from "./payAttempt";
 
@@ -11,19 +11,21 @@ const DECLINED_TOKEN = "tok_declined";
 const attempts = new PayAttempts();
 
 /** Pays a completed session. The demo checkbox sends a card that the fake gateway declines. */
-export function PayButton({ sessionId, amountUah }: { sessionId: number; amountUah: number }) {
+export function PayButton({ target, amountUah }: { target: PayTarget; amountUah: number }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [declineDemo, setDeclineDemo] = useState(false);
   const cardToken = declineDemo ? DECLINED_TOKEN : undefined;
+  const slot = `${target.kind}:${target.id}`;
 
   const pay = useMutation({
-    mutationFn: () => paySession(sessionId, attempts.keyFor(sessionId, cardToken), cardToken),
+    mutationFn: () => payTarget(target, attempts.keyFor(slot, cardToken), cardToken),
     onSuccess: async () => {
       // A definite answer (paid or declined): the next attempt is a new payment.
-      attempts.settle(sessionId, cardToken);
+      attempts.settle(slot, cardToken);
       await queryClient.invalidateQueries({ queryKey: ["sessions"] });
       await queryClient.invalidateQueries({ queryKey: ["payments"] });
+      await queryClient.invalidateQueries({ queryKey: ["fines"] });
     },
   });
 

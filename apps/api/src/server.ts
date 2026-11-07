@@ -8,6 +8,8 @@ import { FallbackDistanceProvider } from "./modules/plans/distance/fallback.js";
 import { OsrmProvider } from "./modules/plans/distance/osrm.js";
 import { createPlansRepo } from "./modules/plans/repo.js";
 import { createPlansService } from "./modules/plans/service.js";
+import { createAdminRepo } from "./modules/admin/repo.js";
+import { createAdminService } from "./modules/admin/service.js";
 import { createFinesRepo } from "./modules/fines/repo.js";
 import { createFinesService } from "./modules/fines/service.js";
 import { createInspectorRepo } from "./modules/inspector/repo.js";
@@ -54,6 +56,7 @@ const app = await buildApp({
     repo: createPaymentsRepo(db),
     gateway: new FakePaymentGateway(),
   }),
+  admin: createAdminService(createAdminRepo(db)),
   inspector: createInspectorService({
     repo: createInspectorRepo(db),
     protector,

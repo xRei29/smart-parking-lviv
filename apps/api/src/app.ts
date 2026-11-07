@@ -2,6 +2,8 @@ import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerErrorHandlers } from "./errors.js";
+import { registerAdminRoutes } from "./modules/admin/routes.js";
+import type { AdminService } from "./modules/admin/service.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
 import type { AuthService } from "./modules/auth/service.js";
 import { registerGeocodeRoutes } from "./modules/geocode/routes.js";
@@ -31,6 +33,8 @@ export interface AppDeps {
   geocode?: GeocodeService;
   /** Parking optimizer; omitted in tests that do not need it. */
   plans?: PlansService;
+  /** Tariffs, holidays and statistics for the administrator; needs `auth`. */
+  admin?: AdminService;
   /** Plate check and fines for inspectors; needs `auth`. */
   inspector?: InspectorService;
   /** The driver's fines (paid through `payments`); needs `auth` and `payments`. */
@@ -78,6 +82,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (deps.sessions) registerSessionsRoutes(app, deps.sessions, guards);
     if (deps.payments) registerPaymentsRoutes(app, deps.payments, guards);
     if (deps.inspector) registerInspectorRoutes(app, deps.inspector, guards);
+    if (deps.admin) registerAdminRoutes(app, deps.admin, guards);
     if (deps.fines && deps.payments) {
       registerFinesRoutes(app, deps.fines, deps.payments, guards);
     }

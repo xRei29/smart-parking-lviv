@@ -115,7 +115,9 @@ function HistoryItem({ session }: { session: ParkingSession }) {
         {session.stoppedAt ? formatTime(session.stoppedAt) : ""} · {status}
       </p>
       <Intervals session={session} />
-      {toPay && <PayButton sessionId={session.id} amountUah={session.feeUah} />}
+      {toPay && (
+        <PayButton target={{ kind: "session", id: session.id }} amountUah={session.feeUah} />
+      )}
     </li>
   );
 }
