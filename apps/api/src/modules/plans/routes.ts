@@ -6,6 +6,9 @@ import type { PlansService } from "./service.js";
 // Roughly the area covered by the routing data (Lviv and surroundings).
 const SERVICE_AREA = { minLat: 49.7, maxLat: 49.95, minLng: 23.85, maxLng: 24.2 };
 
+/** The longest single walk a driver is assumed to accept, minutes (about 1.2 km). */
+export const DEFAULT_MAX_WALK_MIN = 15;
+
 const stopSchema = z.object({
   label: z.string().trim().min(1).max(120),
   lat: z.number().min(-90).max(90),
@@ -19,9 +22,9 @@ const bodySchema = z.object({
   preferences: z
     .object({
       valuePerMin: z.number().min(0.1).max(20).default(1.5),
-      maxWalkMin: z.number().min(3).max(30).default(12),
+      maxWalkMin: z.number().min(3).max(30).default(DEFAULT_MAX_WALK_MIN),
     })
-    .default({ valuePerMin: 1.5, maxWalkMin: 12 }),
+    .default({ valuePerMin: 1.5, maxWalkMin: DEFAULT_MAX_WALK_MIN }),
 });
 
 /** Anonymous requests are limited per IP until authentication arrives (Phase 7). */

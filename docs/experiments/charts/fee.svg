@@ -6,27 +6,30 @@
 <line x1="72" x2="696" y1="356" y2="356" stroke="#e5e7eb"/>
 <text x="64" y="360" text-anchor="end" font-size="12" fill="#4b5563">0</text>
 <line x1="72" x2="696" y1="296" y2="296" stroke="#e5e7eb"/>
-<text x="64" y="300" text-anchor="end" font-size="12" fill="#4b5563">20</text>
+<text x="64" y="300" text-anchor="end" font-size="12" fill="#4b5563">10</text>
 <line x1="72" x2="696" y1="236" y2="236" stroke="#e5e7eb"/>
-<text x="64" y="240" text-anchor="end" font-size="12" fill="#4b5563">40</text>
+<text x="64" y="240" text-anchor="end" font-size="12" fill="#4b5563">20</text>
 <line x1="72" x2="696" y1="176" y2="176" stroke="#e5e7eb"/>
-<text x="64" y="180" text-anchor="end" font-size="12" fill="#4b5563">60</text>
+<text x="64" y="180" text-anchor="end" font-size="12" fill="#4b5563">30</text>
 <line x1="72" x2="696" y1="116" y2="116" stroke="#e5e7eb"/>
-<text x="64" y="120" text-anchor="end" font-size="12" fill="#4b5563">80</text>
+<text x="64" y="120" text-anchor="end" font-size="12" fill="#4b5563">40</text>
 <line x1="72" x2="696" y1="56" y2="56" stroke="#e5e7eb"/>
-<text x="64" y="60" text-anchor="end" font-size="12" fill="#4b5563">100</text>
+<text x="64" y="60" text-anchor="end" font-size="12" fill="#4b5563">50</text>
 <text transform="rotate(-90 18 210)" x="18" y="210" text-anchor="middle" font-size="13" fill="#374151">грн</text>
 <line x1="72" x2="696" y1="356" y2="356" stroke="#374151"/>
-<rect x="103.2" y="172.84405940594058" width="93.6" height="183.15594059405942" fill="#2563eb"/>
-<text x="150" y="166.84405940594058" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">61.1</text>
-<rect x="259.2" y="347.5717821782178" width="93.6" height="8.428217821782198" fill="#d97706"/>
-<text x="306" y="341.5717821782178" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">2.81</text>
-<rect x="415.2" y="288.18440594059405" width="93.6" height="67.81559405940595" fill="#059669"/>
-<text x="462" y="282.18440594059405" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">22.6</text>
-<rect x="571.2" y="355.66584158415844" width="93.6" height="0.33415841584155714" fill="#7c3aed"/>
-<text x="618" y="349.66584158415844" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">0.11</text>
-<text x="150" y="378" text-anchor="middle" font-size="13" fill="#111827">B1</text>
-<text x="306" y="378" text-anchor="middle" font-size="13" fill="#111827">B2</text>
-<text x="462" y="378" text-anchor="middle" font-size="13" fill="#111827">B3</text>
-<text x="618" y="378" text-anchor="middle" font-size="13" fill="#111827">B4</text>
+<rect x="96.96000000000001" y="93.09183673469391" width="74.88" height="262.9081632653061" fill="#2563eb"/>
+<text x="134.4" y="87.09183673469391" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">43.8</text>
+<rect x="221.76000000000002" y="356" width="74.88" height="0" fill="#d97706"/>
+<text x="259.20000000000005" y="350" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">0</text>
+<rect x="346.56" y="356" width="74.88" height="0" fill="#059669"/>
+<text x="384" y="350" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">0</text>
+<rect x="471.35999999999996" y="356" width="74.88" height="0" fill="#7c3aed"/>
+<text x="508.79999999999995" y="350" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">0</text>
+<rect x="596.1600000000001" y="355.38775510204084" width="74.88" height="0.6122448979591582" fill="#dc2626"/>
+<text x="633.6000000000001" y="349.38775510204084" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">0.10</text>
+<text x="134.4" y="378" text-anchor="middle" font-size="13" fill="#111827">B1</text>
+<text x="259.2" y="378" text-anchor="middle" font-size="13" fill="#111827">B2</text>
+<text x="384" y="378" text-anchor="middle" font-size="13" fill="#111827">B3</text>
+<text x="508.79999999999995" y="378" text-anchor="middle" font-size="13" fill="#111827">B4</text>
+<text x="633.6" y="378" text-anchor="middle" font-size="13" fill="#111827">B4c</text>
 </svg>

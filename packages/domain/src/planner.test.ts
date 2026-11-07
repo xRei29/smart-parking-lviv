@@ -166,3 +166,146 @@ describe("helpers", () => {
     expect(collectCandidateIndices([ranking, ranking])).toEqual([0, 1]);
   });
 });
+
+describe("one parking first", () => {
+  /**
+   * Two stops 8 minutes apart on foot. Candidate 0 is next to A, 1 next to B, 2 in the middle.
+   * One parking in the middle costs a walk of 4 + 8 + 4 = 16 minutes; two parkings only
+   * 1 + 1 + 1 + 1 minutes of walking, plus a drive and a repark: cheaper by cost alone.
+   */
+  const near = (): PlanningInput => ({
+    stops: [stop("A", 30), stop("B", 30)],
+    candidates: [candidate(1, null), candidate(2, null), candidate(3, null)],
+    walkToStops: [
+      [1, 8],
+      [8, 1],
+      [4, 4],
+    ],
+    walkBetweenStops: [
+      [0, 8],
+      [8, 0],
+    ],
+    valuePerMin: 1.5,
+    maxWalkMin: 15,
+  });
+  const drive = constantDrive(2);
+
+  it("takes one parking although two are cheaper, when the walk is within the limit", () => {
+    const input = near();
+    const choices = assemblePlan(input, rankAllGroups(input, WED_10), drive)!;
+    expect(choices).toHaveLength(1);
+    expect(choices[0]).toMatchObject({ group: [0, 1], candidateIndex: 2 });
+  });
+
+  it("without the rule (cost only) the same stops get two parkings", () => {
+    const input = { ...near(), config: { preferFewerParkings: false } };
+    const choices = assemblePlan(input, rankAllGroups(input, WED_10), drive)!;
+    expect(choices).toHaveLength(2);
+  });
+
+  it("two parkings when the walk between the stops is longer than the limit", () => {
+    const far: PlanningInput = {
+      ...near(),
+      walkBetweenStops: [
+        [0, 20],
+        [20, 0],
+      ],
+    };
+    const choices = assemblePlan(far, rankAllGroups(far, WED_10), drive)!;
+    expect(choices.map((c) => c.group)).toEqual([[0], [1]]);
+  });
+
+  it("two parkings when no single place is within the limit of every stop", () => {
+    // the stops are 10 minutes apart, but every candidate is far from one of them
+    const input: PlanningInput = {
+      ...near(),
+      walkToStops: [
+        [1, 16],
+        [16, 1],
+      ],
+      candidates: [candidate(1, null), candidate(2, null)],
+      walkBetweenStops: [
+        [0, 10],
+        [10, 0],
+      ],
+    };
+    const choices = assemblePlan(input, rankAllGroups(input, WED_10), drive)!;
+    expect(choices.map((c) => c.group)).toEqual([[0], [1]]);
+  });
+
+  it("splits only where needed: two close stops share a parking, the far third gets its own", () => {
+    const input: PlanningInput = {
+      stops: [stop("A", 30), stop("B", 30), stop("C", 30)],
+      candidates: [candidate(1, null), candidate(2, null)],
+      walkToStops: [
+        [3, 3, 40],
+        [40, 40, 2],
+      ],
+      walkBetweenStops: [
+        [0, 5, 45],
+        [5, 0, 45],
+        [45, 45, 0],
+      ],
+      valuePerMin: 1.5,
+      maxWalkMin: 15,
+    };
+    const choices = assemblePlan(input, rankAllGroups(input, WED_10), drive)!;
+    expect(choices.map((c) => c.group)).toEqual([[0, 1], [2]]);
+  });
+
+  it("every label of the answer has the same number of parkings", () => {
+    const input = near();
+    const labeled = run(input, drive, [0.5, 1.5, 4]);
+    expect(new Set(labeled.map((l) => l.plan.groups.length))).toEqual(new Set([1]));
+  });
+
+  it("finds the fewest parkings that exist: a check against trying every split", () => {
+    // random small cases: walking times are drawn at random, "unreachable" pairs included
+    let seed = 12345;
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    const minutes = (limit: number) => Math.floor(random() * limit * 2);
+
+    for (let trial = 0; trial < 120; trial++) {
+      const n = 1 + Math.floor(random() * 5);
+      const count = 2 + Math.floor(random() * 5);
+      const input: PlanningInput = {
+        stops: Array.from({ length: n }, (_, i) => stop(`S${i}`, 30)),
+        candidates: Array.from({ length: count }, (_, i) => candidate(i + 1, null)),
+        walkToStops: Array.from({ length: count }, () =>
+          Array.from({ length: n }, () => minutes(12)),
+        ),
+        walkBetweenStops: [],
+        valuePerMin: 1.5,
+        maxWalkMin: 15,
+      };
+      const legs = Array.from({ length: n }, () => Array<number>(n).fill(0));
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) legs[i]![j] = legs[j]![i] = minutes(12);
+      }
+      input.walkBetweenStops = legs;
+
+      // a group can be served when some candidate is within the limit of all its stops and
+      // all neighbouring legs are within the limit
+      const serves = (first: number, last: number): boolean => {
+        for (let i = first; i < last; i++) if (legs[i]![i + 1]! > 15) return false;
+        return input.walkToStops.some((row) =>
+          row.slice(first, last + 1).every((minutesToStop) => minutesToStop <= 15),
+        );
+      };
+      // the fewest groups by dynamic programming over prefixes (independent of the code under test)
+      const fewest: number[] = [0, ...Array<number>(n).fill(Infinity)];
+      for (let end = 1; end <= n; end++) {
+        for (let first = 0; first < end; first++) {
+          if (serves(first, end - 1)) fewest[end] = Math.min(fewest[end]!, fewest[first]! + 1);
+        }
+      }
+
+      const choices = assemblePlan(input, rankAllGroups(input, WED_10), constantDrive(3));
+      if (fewest[n] === Infinity) expect(choices, `trial ${trial}`).toBeNull();
+      else expect(choices?.length, `trial ${trial}`).toBe(fewest[n]);
+    }
+  });
+});

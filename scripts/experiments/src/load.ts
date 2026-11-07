@@ -137,7 +137,7 @@ async function main(): Promise<void> {
     body: JSON.stringify({
       stops: s.stops,
       arrivalAt: s.arrivalAt,
-      preferences: { valuePerMin: 1.5, maxWalkMin: 12 },
+      preferences: { valuePerMin: 1.5, maxWalkMin: 15 },
     }),
   }));
 

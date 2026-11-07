@@ -6,6 +6,13 @@ import { AddressSearch } from "../map/AddressSearch";
 import { formatDuration } from "./format";
 import { ResultCards } from "./ResultCards";
 import {
+  DEFAULT_WALK_LIMIT_MIN,
+  MAX_WALK_LIMIT_MIN,
+  MIN_WALK_LIMIT_MIN,
+  clampWalkLimit,
+  walkLimitMeters,
+} from "./walkLimit";
+import {
   arrivalToIso,
   defaultArrivalValue,
   MAX_STOPS,
@@ -19,8 +26,6 @@ const PRESETS = [
   { value: 1.5, key: "presetBalanced" },
   { value: 4, key: "presetBusy" },
 ] as const;
-
-const DEFAULT_MAX_WALK_MIN = 12;
 
 interface Props {
   stops: PlannerStop[];
@@ -51,6 +56,8 @@ export function PlannerPanel(props: Props) {
   const { t } = useTranslation();
   const [arrival, setArrival] = useState(() => defaultArrivalValue());
   const [valuePerMin, setValuePerMin] = useState(1.5);
+  const [walkLimit, setWalkLimit] = useState(DEFAULT_WALK_LIMIT_MIN);
+  const walkId = useId();
   const arrivalId = useId();
   const valueId = useId();
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -74,7 +81,7 @@ export function PlannerPanel(props: Props) {
     mutation.mutate({
       stops: toRequestStops(stops),
       arrivalAt: arrivalIso,
-      preferences: { valuePerMin, maxWalkMin: DEFAULT_MAX_WALK_MIN },
+      preferences: { valuePerMin, maxWalkMin: walkLimit },
     });
   };
 
@@ -217,6 +224,25 @@ export function PlannerPanel(props: Props) {
           ))}
         </div>
         <p className="mt-1 text-xs text-ink-muted">{t("planner.valueHint")}</p>
+      </div>
+
+      <div className="mt-4">
+        <label htmlFor={walkId} className="mb-1 block text-sm font-semibold">
+          {t("planner.walkLimit", { n: walkLimit })}
+        </label>
+        <input
+          id={walkId}
+          type="range"
+          min={MIN_WALK_LIMIT_MIN}
+          max={MAX_WALK_LIMIT_MIN}
+          step={1}
+          value={walkLimit}
+          onChange={(event) => setWalkLimit(clampWalkLimit(Number(event.target.value)))}
+          className="h-11 w-full"
+        />
+        <p className="text-xs text-ink-muted">
+          {t("planner.walkLimitHint", { meters: walkLimitMeters(walkLimit) })}
+        </p>
       </div>
 
       <button

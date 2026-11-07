@@ -6,27 +6,30 @@
 <line x1="72" x2="696" y1="356" y2="356" stroke="#e5e7eb"/>
 <text x="64" y="360" text-anchor="end" font-size="12" fill="#4b5563">0</text>
 <line x1="72" x2="696" y1="296" y2="296" stroke="#e5e7eb"/>
-<text x="64" y="300" text-anchor="end" font-size="12" fill="#4b5563">10</text>
+<text x="64" y="300" text-anchor="end" font-size="12" fill="#4b5563">5</text>
 <line x1="72" x2="696" y1="236" y2="236" stroke="#e5e7eb"/>
-<text x="64" y="240" text-anchor="end" font-size="12" fill="#4b5563">20</text>
+<text x="64" y="240" text-anchor="end" font-size="12" fill="#4b5563">10</text>
 <line x1="72" x2="696" y1="176" y2="176" stroke="#e5e7eb"/>
-<text x="64" y="180" text-anchor="end" font-size="12" fill="#4b5563">30</text>
+<text x="64" y="180" text-anchor="end" font-size="12" fill="#4b5563">15</text>
 <line x1="72" x2="696" y1="116" y2="116" stroke="#e5e7eb"/>
-<text x="64" y="120" text-anchor="end" font-size="12" fill="#4b5563">40</text>
+<text x="64" y="120" text-anchor="end" font-size="12" fill="#4b5563">20</text>
 <line x1="72" x2="696" y1="56" y2="56" stroke="#e5e7eb"/>
-<text x="64" y="60" text-anchor="end" font-size="12" fill="#4b5563">50</text>
+<text x="64" y="60" text-anchor="end" font-size="12" fill="#4b5563">25</text>
 <text transform="rotate(-90 18 210)" x="18" y="210" text-anchor="middle" font-size="13" fill="#374151">хвилин</text>
 <line x1="72" x2="696" y1="356" y2="356" stroke="#374151"/>
-<rect x="103.2" y="196.23064356435643" width="93.6" height="159.76935643564357" fill="#2563eb"/>
-<text x="150" y="190.23064356435643" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">26.6</text>
-<rect x="259.2" y="180.95950495049502" width="93.6" height="175.04049504950498" fill="#d97706"/>
-<text x="306" y="174.95950495049502" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">29.2</text>
-<rect x="415.2" y="193.93153465346543" width="93.6" height="162.06846534653457" fill="#059669"/>
-<text x="462" y="187.93153465346543" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">27.0</text>
-<rect x="571.2" y="253.27128712871286" width="93.6" height="102.72871287128714" fill="#7c3aed"/>
-<text x="618" y="247.27128712871286" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">17.1</text>
-<text x="150" y="378" text-anchor="middle" font-size="13" fill="#111827">B1</text>
-<text x="306" y="378" text-anchor="middle" font-size="13" fill="#111827">B2</text>
-<text x="462" y="378" text-anchor="middle" font-size="13" fill="#111827">B3</text>
-<text x="618" y="378" text-anchor="middle" font-size="13" fill="#111827">B4</text>
+<rect x="96.96000000000001" y="116.17659863945585" width="74.88" height="239.82340136054415" fill="#2563eb"/>
+<text x="134.4" y="110.17659863945585" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">20.0</text>
+<rect x="221.76000000000002" y="79.22285714285715" width="74.88" height="276.77714285714285" fill="#d97706"/>
+<text x="259.20000000000005" y="73.22285714285715" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">23.1</text>
+<rect x="346.56" y="108.41006802721088" width="74.88" height="247.58993197278912" fill="#059669"/>
+<text x="384" y="102.41006802721088" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">20.6</text>
+<rect x="471.35999999999996" y="108.41006802721088" width="74.88" height="247.58993197278912" fill="#7c3aed"/>
+<text x="508.79999999999995" y="102.41006802721088" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">20.6</text>
+<rect x="596.1600000000001" y="158.3948299319728" width="74.88" height="197.6051700680272" fill="#dc2626"/>
+<text x="633.6000000000001" y="152.3948299319728" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">16.5</text>
+<text x="134.4" y="378" text-anchor="middle" font-size="13" fill="#111827">B1</text>
+<text x="259.2" y="378" text-anchor="middle" font-size="13" fill="#111827">B2</text>
+<text x="384" y="378" text-anchor="middle" font-size="13" fill="#111827">B3</text>
+<text x="508.79999999999995" y="378" text-anchor="middle" font-size="13" fill="#111827">B4</text>
+<text x="633.6" y="378" text-anchor="middle" font-size="13" fill="#111827">B4c</text>
 </svg>

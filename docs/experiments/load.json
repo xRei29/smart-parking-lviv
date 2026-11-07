@@ -1,19 +1,19 @@
 {
   "generatedAt": "2026-11-07",
   "connections": 20,
-  "durationSec": 30.21,
-  "requests": 478,
-  "requestsPerSec": 15.94,
-  "ok2xx": 478,
+  "durationSec": 30.23,
+  "requests": 412,
+  "requestsPerSec": 13.74,
+  "ok2xx": 412,
   "non2xx": 0,
-  "errors": 0,
-  "timeouts": 0,
+  "errors": 1,
+  "timeouts": 1,
   "latencyMs": {
-    "mean": 1241.59,
-    "p50": 1062,
-    "p90": 2264,
-    "p97_5": 2747,
-    "p99": 2903,
-    "max": 3103
+    "mean": 1412.45,
+    "p50": 1200,
+    "p90": 2534,
+    "p97_5": 3159,
+    "p99": 3409,
+    "max": 3858
   }
 }

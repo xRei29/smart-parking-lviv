@@ -6,23 +6,23 @@
 <line x1="72" x2="696" y1="356" y2="356" stroke="#e5e7eb"/>
 <text x="64" y="360" text-anchor="end" font-size="12" fill="#4b5563">0</text>
 <line x1="72" x2="696" y1="296" y2="296" stroke="#e5e7eb"/>
-<text x="64" y="300" text-anchor="end" font-size="12" fill="#4b5563">10</text>
+<text x="64" y="300" text-anchor="end" font-size="12" fill="#4b5563">0.20</text>
 <line x1="72" x2="696" y1="236" y2="236" stroke="#e5e7eb"/>
-<text x="64" y="240" text-anchor="end" font-size="12" fill="#4b5563">20</text>
+<text x="64" y="240" text-anchor="end" font-size="12" fill="#4b5563">0.40</text>
 <line x1="72" x2="696" y1="176" y2="176" stroke="#e5e7eb"/>
-<text x="64" y="180" text-anchor="end" font-size="12" fill="#4b5563">30</text>
+<text x="64" y="180" text-anchor="end" font-size="12" fill="#4b5563">0.60</text>
 <line x1="72" x2="696" y1="116" y2="116" stroke="#e5e7eb"/>
-<text x="64" y="120" text-anchor="end" font-size="12" fill="#4b5563">40</text>
+<text x="64" y="120" text-anchor="end" font-size="12" fill="#4b5563">0.80</text>
 <line x1="72" x2="696" y1="56" y2="56" stroke="#e5e7eb"/>
-<text x="64" y="60" text-anchor="end" font-size="12" fill="#4b5563">50</text>
+<text x="64" y="60" text-anchor="end" font-size="12" fill="#4b5563">1</text>
 <text transform="rotate(-90 18 210)" x="18" y="210" text-anchor="middle" font-size="13" fill="#374151">% сценаріїв</text>
 <line x1="72" x2="696" y1="356" y2="356" stroke="#374151"/>
-<polyline points="72,76.79207920792078 228,73.82178217821786 384,73.82178217821786 540,76.79207920792078 696,70.85148514851483" fill="none" stroke="#2563eb" stroke-width="2.5"/>
-<circle cx="72" cy="76.79207920792078" r="4" fill="#2563eb"/>
-<circle cx="228" cy="73.82178217821786" r="4" fill="#2563eb"/>
-<circle cx="384" cy="73.82178217821786" r="4" fill="#2563eb"/>
-<circle cx="540" cy="76.79207920792078" r="4" fill="#2563eb"/>
-<circle cx="696" cy="70.85148514851483" r="4" fill="#2563eb"/>
+<polyline points="72,356 228,356 384,356 540,356 696,356" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+<circle cx="72" cy="356" r="4" fill="#2563eb"/>
+<circle cx="228" cy="356" r="4" fill="#2563eb"/>
+<circle cx="384" cy="356" r="4" fill="#2563eb"/>
+<circle cx="540" cy="356" r="4" fill="#2563eb"/>
+<circle cx="696" cy="356" r="4" fill="#2563eb"/>
 <text x="72" y="376" text-anchor="middle" font-size="12" fill="#111827">0.50</text>
 <text x="228" y="376" text-anchor="middle" font-size="12" fill="#111827">1</text>
 <text x="384" y="376" text-anchor="middle" font-size="12" fill="#111827">1.50</text>

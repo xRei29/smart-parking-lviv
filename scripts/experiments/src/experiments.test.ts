@@ -5,7 +5,7 @@ import {
   type SiteTariff,
 } from "@smart-parking/domain";
 import { describe, expect, it } from "vitest";
-import { runB1, runB2, runB3, runB4 } from "./algorithms.js";
+import { runB1, runB2, runB3, runB4, runB4c } from "./algorithms.js";
 import { evaluateChoices } from "./evaluate.js";
 import { createRng, randInt } from "./rng.js";
 import { distanceFromCenterM, generateScenarios, offsetPoint, CENTER } from "./scenarios.js";
@@ -201,5 +201,61 @@ describe("common evaluation", () => {
       const cost = (c: typeof b3) => evaluateChoices(input, c, WED_10, drive, 12).totalCost;
       expect(cost(b4)).toBeLessThanOrEqual(cost(b3) + 1e-9);
     }
+  });
+});
+
+describe("one parking first against the cost-only reference", () => {
+  /** Two stops 8 minutes apart; two parkings (1 + 1 walk each, drive 2, repark 8) are cheaper. */
+  const twoStops = (): PlanningInput => ({
+    stops: [
+      { label: "A", lat: CENTER.lat, lng: CENTER.lng, dwellMin: 30 },
+      { label: "B", lat: CENTER.lat, lng: CENTER.lng, dwellMin: 30 },
+    ],
+    candidates: [
+      place(1, CENTER.lat, CENTER.lng, null),
+      place(2, CENTER.lat, CENTER.lng, null),
+      place(3, CENTER.lat, CENTER.lng, null),
+    ],
+    walkToStops: [
+      [1, 8],
+      [8, 1],
+      [4, 4],
+    ],
+    walkBetweenStops: [
+      [0, 8],
+      [8, 0],
+    ],
+    valuePerMin: 1.5,
+    maxWalkMin: 15,
+  });
+  const drive = () => 2;
+  const values = [0.5, 1.5, 4];
+  const rankings = (input: PlanningInput) =>
+    values.map((v) => rankAllGroups({ ...input, valuePerMin: v }, WED_10));
+
+  it("B4 keeps one parking, the reference B4c takes two because it is cheaper", () => {
+    const input = twoStops();
+    const b4 = runB4(input, WED_10, values, rankings(input), drive).choices!;
+    const b4c = runB4c(input, WED_10, values, rankings(input), drive).choices!;
+    expect(b4).toHaveLength(1);
+    expect(b4c).toHaveLength(2);
+    const cost = (c: typeof b4) => evaluateChoices(input, c, WED_10, drive, 15).totalCost;
+    expect(cost(b4c)).toBeLessThan(cost(b4)); // the price of convenience is positive here
+  });
+
+  it("the walking limit counts the walk between the stops when plans are judged", () => {
+    const input = {
+      ...twoStops(),
+      walkBetweenStops: [
+        [0, 20],
+        [20, 0],
+      ],
+    };
+    // one parking for both stops is impossible: B4 splits as well
+    expect(runB4(input, WED_10, values, rankings(input), drive).choices).toHaveLength(2);
+    // a baseline that puts both in one parking is priced, and reported as a violation
+    const oneParking = [{ group: [0, 1], candidateIndex: 2 }];
+    const e = evaluateChoices(input, oneParking, WED_10, drive, 15);
+    expect(e).toMatchObject({ feasible: true, maxLegMin: 20, violatesMaxWalk: true });
   });
 });

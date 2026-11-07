@@ -16,8 +16,14 @@ import {
 import type { FallbackDistanceProvider } from "./distance/fallback.js";
 import type { CandidateRow, PlansRepo } from "./repo.js";
 
-/** Candidates are taken from this radius around the stops (PLAN §7.3: 800-1000 m). */
-export const CANDIDATE_RADIUS_M = 900;
+/**
+ * Candidates are taken from this radius around the stops, metres. It follows the walking limit
+ * (about 70 m per minute), so every place a driver is willing to walk to is considered:
+ * 15 minutes give about 1050 m (PLAN §7.3: 800-1000 m), within 600..1500 m.
+ */
+export function candidateRadiusM(maxWalkMin: number): number {
+  return Math.min(1500, Math.max(600, Math.round(maxWalkMin * 70)));
+}
 export const MAX_CANDIDATES = 400;
 const TOP_K = 5;
 
@@ -70,6 +76,8 @@ export interface PlanResponse {
     candidates: number;
     computedMs: number;
     degraded: boolean;
+    /** The longest single walk the plans respect (the driver's limit), minutes. */
+    walkLimitMin: number;
     /** Set when `plans` is empty. */
     reason?: "no_candidates" | "no_feasible_parking";
   };
@@ -114,6 +122,7 @@ function explain(
   row: CandidateRow,
   stops: Stop[],
   valuePerMin: number,
+  walkLimitMin: number,
 ): string[] {
   const why: string[] = [];
   const group = evaluation.group.map((i) => stops[i]!);
@@ -123,6 +132,12 @@ function explain(
       ? `До «${group[0]!.label}» ${farthest} хв пішки; разом із поверненням ${Math.round(evaluation.walkMin)} хв ходьби.`
       : `До найдальшої точки ${farthest} хв пішки; весь маршрут пішки з поверненням ${Math.round(evaluation.walkMin)} хв.`,
   );
+
+  if (group.length > 1) {
+    why.push(
+      `Одна парковка для ${group.length} точок: найдовший перехід між точками ${Math.round(evaluation.maxLegMin)} хв пішки (ваш ліміт ${walkLimitMin} хв).`,
+    );
+  }
 
   if (!row.tariff) {
     why.push("Безкоштовне паркування, оплата не потрібна.");
@@ -146,6 +161,28 @@ function explain(
   return why;
 }
 
+/**
+ * Why a new parking was needed between two groups: either the walk between the neighbouring stops
+ * is longer than the driver's limit, or there is no single place within the limit of all stops.
+ */
+export function splitReason(
+  stops: Stop[],
+  previousLast: number,
+  next: number,
+  legMin: number,
+  walkLimitMin: number,
+): string {
+  const from = stops[previousLast]!.label;
+  const to = stops[next]!.label;
+  if (!Number.isFinite(legMin)) {
+    return `Між «${from}» і «${to}» немає пішохідного шляху, тому потрібна ще одна парковка.`;
+  }
+  if (legMin > walkLimitMin) {
+    return `Між «${from}» і «${to}» пішки ≈ ${Math.round(legMin)} хв — більше за ваш ліміт ${walkLimitMin} хв, тому потрібна ще одна парковка.`;
+  }
+  return `Немає однієї парковки, від якої до всіх цих точок не більше ${walkLimitMin} хв пішки, тому потрібна ще одна парковка.`;
+}
+
 export function createPlansService(deps: PlansServiceDeps): PlansService {
   const now = deps.now ?? Date.now;
 
@@ -155,6 +192,8 @@ export function createPlansService(deps: PlansServiceDeps): PlansService {
     request: PlanRequest,
     geometry: RouteLine | null,
     driveFromPreviousMin: number | null,
+    /** Why this group is not served from the previous parking; null for the first group. */
+    splitNote: string | null,
   ): GroupPlan {
     const row = rows[evaluation.candidateIndex]!;
     return {
@@ -178,12 +217,13 @@ export function createPlansService(deps: PlansServiceDeps): PlansService {
       walkGeometry: geometry,
       driveFromPreviousMin: driveFromPreviousMin === null ? null : round1(driveFromPreviousMin),
       why: [
+        ...(splitNote ? [splitNote] : []),
         ...(driveFromPreviousMin === null
           ? []
           : [
               `Переїзд із попередньої парковки ≈ ${Math.max(1, Math.round(driveFromPreviousMin))} хв авто.`,
             ]),
-        ...explain(evaluation, row, request.stops, request.valuePerMin),
+        ...explain(evaluation, row, request.stops, request.valuePerMin, request.maxWalkMin),
       ],
     };
   }
@@ -201,11 +241,16 @@ export function createPlansService(deps: PlansServiceDeps): PlansService {
         candidates,
         computedMs: now() - started,
         degraded: distance.degraded,
+        walkLimitMin: request.maxWalkMin,
         ...(reason ? { reason } : {}),
       },
     });
 
-    const rows = await deps.repo.candidatesNear(request.stops, CANDIDATE_RADIUS_M, MAX_CANDIDATES);
+    const rows = await deps.repo.candidatesNear(
+      request.stops,
+      candidateRadiusM(request.maxWalkMin),
+      MAX_CANDIDATES,
+    );
     if (rows.length === 0) return finish([], 0, "no_candidates");
 
     const holidays = new Set(await deps.repo.holidays());
@@ -254,7 +299,26 @@ export function createPlansService(deps: PlansServiceDeps): PlansService {
             const row = rows[evaluation.candidateIndex]!;
             const path: LatLng[] = [row, ...evaluation.group.map((i) => request.stops[i]!), row];
             const geometry = await distance.walkRoute(path).catch(() => null);
-            return groupPlan(evaluation, rows, request, geometry, plan.driveMin[index - 1] ?? null);
+            const previous = plan.groups[index - 1];
+            const splitNote = previous
+              ? splitReason(
+                  request.stops,
+                  previous.group[previous.group.length - 1]!,
+                  evaluation.group[0]!,
+                  walkBetweenStops[previous.group[previous.group.length - 1]!]![
+                    evaluation.group[0]!
+                  ]!,
+                  request.maxWalkMin,
+                )
+              : null;
+            return groupPlan(
+              evaluation,
+              rows,
+              request,
+              geometry,
+              plan.driveMin[index - 1] ?? null,
+              splitNote,
+            );
           }),
         );
         return {

@@ -6,12 +6,12 @@
   "provider": "osrm",
   "degradedScenarios": 0,
   "generatedAt": "2026-11-07",
-  "commit": "34376b6",
+  "commit": "2d33644",
   "mainValuePerMin": 1.5,
   "sensitivityValues": [0.5, 1, 1.5, 2.5, 4],
   "presets": [0.5, 1.5, 4],
-  "maxWalkMin": 12,
-  "candidateRadiusM": 900,
+  "maxWalkMin": 15,
+  "candidateRadiusM": 1050,
   "maxCandidates": 400,
   "topK": 5,
   "b2RadiusM": 500,
@@ -21,6 +21,7 @@
     "unknownOccupancy": 0.5,
     "searchExponent": 4,
     "reparkMin": 8,
-    "transferEstimateMin": 10
+    "transferEstimateMin": 10,
+    "preferFewerParkings": true
   }
 }

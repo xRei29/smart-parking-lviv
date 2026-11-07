@@ -49,6 +49,12 @@ export interface OptimizerConfig {
   reparkMin: number;
   /** Rough time between two groups, used only to guess a group's start before the plan is known. */
   transferEstimateMin: number;
+  /**
+   * "One parking first": a plan with fewer parkings always wins, the cost decides only among plans
+   * with the same number of parkings. Several parkings appear when no single place lets the driver
+   * walk every leg within `maxWalkMin`. When false, plans are compared by cost alone.
+   */
+  preferFewerParkings: boolean;
 }
 
 export const DEFAULT_OPTIMIZER_CONFIG: OptimizerConfig = {
@@ -58,6 +64,7 @@ export const DEFAULT_OPTIMIZER_CONFIG: OptimizerConfig = {
   searchExponent: 4,
   reparkMin: 8,
   transferEstimateMin: 10,
+  preferFewerParkings: true,
 };
 
 export interface PlanningInput {
@@ -69,7 +76,10 @@ export interface PlanningInput {
   walkBetweenStops: number[][];
   /** Value of one minute of the driver's time, UAH (presets 0.5 / 1.5 / 4). */
   valuePerMin: number;
-  /** The longest walk from the parking to any stop of the group, minutes. */
+  /**
+   * The longest single walk the driver accepts, minutes: from the parking to a stop, from a stop to
+   * the next stop of the same group, and back to the parking. Longer legs make a group impossible.
+   */
   maxWalkMin: number;
   holidays?: ReadonlySet<string>;
   config?: Partial<OptimizerConfig>;
@@ -90,6 +100,8 @@ export interface Evaluation {
   walkMin: number;
   /** The longest walk from the parking to a stop of the group, minutes. */
   maxWalkToStopMin: number;
+  /** The longest walk between two neighbouring stops of the group, minutes (0 for one stop). */
+  maxLegMin: number;
   /** Occupancy 0..1 at the start of the group. */
   occupancy: number;
   searchMin: number;
@@ -132,6 +144,39 @@ export function memoizedFee(inner: FeeFn = feeWithHolidays()): {
   return { fee, hits: () => hits, calls: () => calls };
 }
 
+/** Used when a request has no holidays: one shared set, so the time cache below can be keyed by it. */
+const NO_HOLIDAYS: ReadonlySet<string> = new Set();
+
+interface TimeContext {
+  hour: number;
+  dayType: DayType;
+}
+
+const TIME_CACHE_LIMIT = 5000;
+const timeCache = new WeakMap<ReadonlySet<string>, Map<number, TimeContext>>();
+
+/**
+ * Hour and day type (in Lviv time) of an instant. One group start is asked about once per
+ * candidate (hundreds of times), and converting time zones is the expensive part, so the answer
+ * is remembered per holiday set and instant. It never changes the result.
+ */
+function timeContextAt(at: Date, holidays: ReadonlySet<string>): TimeContext {
+  let byInstant = timeCache.get(holidays);
+  if (!byInstant) {
+    byInstant = new Map();
+    timeCache.set(holidays, byInstant);
+  }
+  const key = at.getTime();
+  let context = byInstant.get(key);
+  if (!context) {
+    const time = kyivTime(at);
+    context = { hour: time.hour, dayType: dayTypeFor(time, holidays) };
+    if (byInstant.size >= TIME_CACHE_LIMIT) byInstant.clear();
+    byInstant.set(key, context);
+  }
+  return context;
+}
+
 /** Occupancy (0..1) of a candidate at an instant, from its hourly profile. */
 export function occupancyAt(
   candidate: Candidate,
@@ -140,8 +185,8 @@ export function occupancyAt(
   unknown: number,
 ): number {
   if (!candidate.occupancy) return unknown;
-  const time = kyivTime(at);
-  const value = candidate.occupancy[dayTypeFor(time, holidays)]?.[time.hour];
+  const { hour, dayType } = timeContextAt(at, holidays);
+  const value = candidate.occupancy[dayType]?.[hour];
   return value === undefined ? unknown : value;
 }
 
@@ -177,10 +222,16 @@ export function evaluateGroup(
     maxWalkToStopMin = Math.max(maxWalkToStopMin, walk);
   }
 
-  // Walk(p, G): parking -> first stop -> ... -> last stop -> parking.
+  // Walk(p, G): parking -> first stop -> ... -> last stop -> parking. Every leg between two
+  // neighbouring stops must be walkable too, otherwise one parking cannot serve the group.
   let walkMin = toStops[first]! + toStops[last]!;
+  let maxLegMin = 0;
   for (let i = 0; i + 1 < group.length; i++) {
-    walkMin += input.walkBetweenStops[group[i]!]![group[i + 1]!]!;
+    const leg = input.walkBetweenStops[group[i]!]![group[i + 1]!]!;
+    if (!Number.isFinite(leg)) return { ok: false, reason: "unreachable" };
+    if (leg > input.maxWalkMin) return { ok: false, reason: "tooFar" };
+    maxLegMin = Math.max(maxLegMin, leg);
+    walkMin += leg;
   }
   if (!Number.isFinite(walkMin)) return { ok: false, reason: "unreachable" };
 
@@ -195,7 +246,7 @@ export function evaluateGroup(
   const occupancy = occupancyAt(
     candidate,
     startsAt,
-    input.holidays ?? new Set(),
+    input.holidays ?? NO_HOLIDAYS,
     config.unknownOccupancy,
   );
   const searchMin = searchTimeMin(occupancy, config);
@@ -211,6 +262,7 @@ export function evaluateGroup(
       feeUah,
       walkMin,
       maxWalkToStopMin,
+      maxLegMin,
       occupancy,
       searchMin,
       costUah,

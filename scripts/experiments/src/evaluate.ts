@@ -18,7 +18,9 @@ export interface Evaluated {
   k: number;
   /** The longest walk from a parking to one of its stops, minutes. */
   maxWalkToStopMin: number;
-  /** True when some stop is farther than the walking limit. B1 and B2 know nothing of it. */
+  /** The longest walk between two neighbouring stops of one parking, minutes. */
+  maxLegMin: number;
+  /** True when some walk is longer than the limit. B1 and B2 know nothing of it. */
   violatesMaxWalk: boolean;
 }
 
@@ -30,6 +32,7 @@ export const INFEASIBLE: Evaluated = {
   driveMin: NaN,
   k: 0,
   maxWalkToStopMin: NaN,
+  maxLegMin: NaN,
   violatesMaxWalk: false,
 };
 
@@ -49,6 +52,7 @@ export function evaluateChoices(
   const plan = evaluatePlan({ ...input, maxWalkMin: Infinity }, choices, arrivalAt, drive, fee);
   if (!plan) return INFEASIBLE;
   const maxWalkToStopMin = Math.max(...plan.groups.map((g) => g.maxWalkToStopMin));
+  const maxLegMin = Math.max(...plan.groups.map((g) => g.maxLegMin));
   return {
     feasible: true,
     totalCost: plan.totalCostUah,
@@ -57,6 +61,7 @@ export function evaluateChoices(
     driveMin: plan.driveMinTotal,
     k: plan.groups.length,
     maxWalkToStopMin,
-    violatesMaxWalk: maxWalkToStopMin > maxWalkLimitMin,
+    maxLegMin,
+    violatesMaxWalk: Math.max(maxWalkToStopMin, maxLegMin) > maxWalkLimitMin,
   };
 }

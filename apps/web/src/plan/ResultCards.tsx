@@ -44,7 +44,9 @@ export function ResultCards({ result, selectedLabel, onSelect }: Props) {
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-ink-muted">{t("plan.map")}</p>
+      <p className="mt-2 text-xs text-ink-muted">
+        {t("plan.map")} · {t("plan.walkLimitUsed", { n: result.meta.walkLimitMin })}
+      </p>
     </section>
   );
 }

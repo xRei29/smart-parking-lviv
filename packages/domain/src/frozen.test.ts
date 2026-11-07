@@ -37,6 +37,7 @@ describe("frozen constants", () => {
       searchExponent: 4,
       reparkMin: 8,
       transferEstimateMin: 10,
+      preferFewerParkings: true,
     });
     expect([...VALUE_PRESETS]).toEqual([0.5, 1.5, 4]);
   });
@@ -108,6 +109,48 @@ describe("frozen cost function (hand-computed)", () => {
     // each group costs 2 (walk 1 + 1); drive 5 + repark 8 = 13 -> 2 + 2 + 13
     expect(plan.groups).toHaveLength(2);
     expect(plan.totalCostUah).toBeCloseTo(17, 10);
+  });
+});
+
+describe("frozen rule: one parking first", () => {
+  // Two stops 8 minutes apart. Two parkings (1 + 1 walk each, drive 2, repark 8) are cheaper than
+  // one in the middle (4 + 8 + 4 = 16 walk), but the one parking is within the walking limit, so
+  // it must win. If the stops were more than the limit apart, two parkings are the only way.
+  const stops2 = [
+    { label: "A", lat: 0, lng: 0, dwellMin: 30 },
+    { label: "B", lat: 0, lng: 0, dwellMin: 30 },
+  ];
+  const build = (between: number): PlanningInput => ({
+    stops: stops2,
+    candidates: [place(1, null, 0), place(2, null, 0), place(3, null, 0)],
+    walkToStops: [
+      [1, between],
+      [between, 1],
+      [4, 4],
+    ],
+    walkBetweenStops: [
+      [0, between],
+      [between, 0],
+    ],
+    valuePerMin: 1.5,
+    maxWalkMin: 15,
+  });
+  const drive: DriveFn = (a, b) => (a === b ? 0 : 2);
+
+  it("the limit decides how many parkings there are, not the cost", () => {
+    const near = build(8);
+    const nearPlan = assemblePlan(near, rankAllGroups(near, WED_10), drive)!;
+    expect(nearPlan).toHaveLength(1);
+
+    const far = build(16);
+    const farPlan = assemblePlan(far, rankAllGroups(far, WED_10), drive)!;
+    expect(farPlan).toHaveLength(2);
+  });
+
+  it("the walking limit is checked for every leg, the one between the stops too", () => {
+    const input = build(16);
+    const result = evaluateGroup(input, 2, [0, 1], WED_10);
+    expect(result).toEqual({ ok: false, reason: "tooFar" });
   });
 });
 
@@ -232,9 +275,9 @@ describe("frozen optimizer fingerprint", () => {
  * without re-running the experiments (see the note at the top of this file).
  */
 const FROZEN_FINGERPRINT = {
-  totalCost: 4240.9183,
-  totalFee: 1315,
-  totalWalk: 1080.8945,
-  multiParking: 35,
-  labels: 60,
+  totalCost: 4506.0176,
+  totalFee: 1663.75,
+  totalWalk: 1055.0299,
+  multiParking: 32,
+  labels: 59,
 };

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import { FallbackDistanceProvider } from "./distance/fallback.js";
 import type { CandidateRow, PlansRepo } from "./repo.js";
-import { createPlansService } from "./service.js";
+import { candidateRadiusM, createPlansService, splitReason } from "./service.js";
 
 const paidWindows = [{ days: [1, 2, 3, 4, 5, 6, 7], from: "08:00", to: "20:00" }];
 
@@ -119,7 +119,9 @@ describe("POST /plans", () => {
     expect(plan.groups.map((g: { stopIdx: number[] }) => g.stopIdx)).toEqual([[0], [1]]);
     expect(plan.groups[0].driveFromPreviousMin).toBeNull();
     expect(plan.groups[1].driveFromPreviousMin).toBeGreaterThan(0);
-    expect(plan.groups[1].why[0]).toMatch(/Переїзд/);
+    // the first line says why a second parking is needed, then comes the drive between them
+    expect(plan.groups[1].why[0]).toMatch(/потрібна ще одна парковка/);
+    expect(plan.groups[1].why.join(" ")).toMatch(/Переїзд/);
     expect(plan.driveMinTotal).toBe(plan.groups[1].driveFromPreviousMin);
   });
 
@@ -177,5 +179,87 @@ describe("POST /plans", () => {
       last = (await app.inject({ method: "POST", url: "/plans", payload: body() })).statusCode;
     }
     expect(last).toBe(429);
+  });
+});
+
+describe("one parking first (the walking limit decides)", () => {
+  const A = { label: "A", lat: 49.8419, lng: 24.0315, dwellMin: 60 };
+  /** About 600 m east of A (1 degree of longitude is ~71.8 km here). */
+  const B = { ...A, label: "B", lng: 24.0315 + 0.0084 };
+  /** About 2.4 km east of A. */
+  const FAR = { ...A, label: "Далеко", lng: 24.0315 + 0.0334 };
+
+  const midpoint = (x: typeof A, y: typeof A) => ({
+    lat: (x.lat + y.lat) / 2,
+    lng: (x.lng + y.lng) / 2,
+  });
+  /** A free place next to each stop and one halfway between them. */
+  const places = (x: typeof A, y: typeof A) => [
+    row(1, x.lat, x.lng + 0.0002, false),
+    row(2, y.lat, y.lng - 0.0002, false),
+    row(3, midpoint(x, y).lat, midpoint(x, y).lng, false),
+  ];
+  const ask = async (stopsList: (typeof A)[], rows: CandidateRow[], maxWalkMin?: number) => {
+    const app = await appWith(fakeRepo(rows));
+    const res = await app.inject({
+      method: "POST",
+      url: "/plans",
+      payload: {
+        stops: stopsList,
+        arrivalAt: "2026-11-09T11:00:00+02:00",
+        ...(maxWalkMin ? { preferences: { valuePerMin: 1.5, maxWalkMin } } : {}),
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json();
+  };
+
+  it("two stops 600 m apart get ONE parking, with the reason in words", async () => {
+    const json = await ask([A, B], places(A, B));
+    const plan = json.plans.find((p: { label: string }) => p.label === "balanced");
+    expect(plan.groups).toHaveLength(1);
+    expect(plan.groups[0].stopIdx).toEqual([0, 1]);
+    expect(plan.groups[0].why.join(" ")).toMatch(/Одна парковка для 2 точок/);
+    expect(json.meta.walkLimitMin).toBe(15); // the default limit
+  });
+
+  it("two stops 2.4 km apart get TWO parkings and the answer says why", async () => {
+    const json = await ask([A, FAR], places(A, FAR));
+    const plan = json.plans.find((p: { label: string }) => p.label === "balanced");
+    expect(plan.groups.map((g: { stopIdx: number[] }) => g.stopIdx)).toEqual([[0], [1]]);
+    const second = plan.groups[1].why.join(" ");
+    expect(second).toMatch(/Між «A» і «Далеко» пішки ≈ \d+ хв — більше за ваш ліміт 15 хв/);
+    expect(second).toMatch(/потрібна ще одна парковка/);
+  });
+
+  it("every variant of one answer has the same number of parkings", async () => {
+    const json = await ask([A, B], places(A, B));
+    const counts = json.plans.map((p: { groups: unknown[] }) => p.groups.length);
+    expect(new Set(counts).size).toBe(1);
+  });
+
+  it("the limit of the driver changes the result: 600 m is fine at 15 minutes, not at 7", async () => {
+    const relaxed = await ask([A, B], places(A, B), 15);
+    const strict = await ask([A, B], places(A, B), 7);
+    const parkings = (json: { plans: { label: string; groups: unknown[] }[] }) =>
+      json.plans.find((p) => p.label === "balanced")!.groups.length;
+    expect(parkings(relaxed)).toBe(1);
+    expect(parkings(strict)).toBe(2);
+    expect(strict.meta.walkLimitMin).toBe(7);
+  });
+
+  it("the search radius follows the walking limit", () => {
+    expect(candidateRadiusM(15)).toBe(1050);
+    expect(candidateRadiusM(3)).toBe(600); // never below 600 m
+    expect(candidateRadiusM(30)).toBe(1500); // never above 1500 m
+  });
+
+  it("explains a split when the stops are close but no single place fits them", () => {
+    const labelled = [A, B].map((s) => ({ ...s }));
+    expect(splitReason(labelled, 0, 1, 40, 15)).toMatch(
+      /пішки ≈ 40 хв — більше за ваш ліміт 15 хв/,
+    );
+    expect(splitReason(labelled, 0, 1, 10, 15)).toMatch(/Немає однієї парковки/);
+    expect(splitReason(labelled, 0, 1, Infinity, 15)).toMatch(/немає пішохідного шляху/);
   });
 });

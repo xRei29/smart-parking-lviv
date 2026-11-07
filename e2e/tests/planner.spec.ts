@@ -119,3 +119,55 @@ test.describe("planner error states", () => {
     await expect(page.getByText(/Результат наближений/)).toBeVisible();
   });
 });
+
+test.describe("one parking first", () => {
+  test("the walking limit slider is sent with the request, 15 minutes by default", async ({
+    page,
+  }) => {
+    await openMap(page);
+    await zoomToCenter(page);
+    await page.getByRole("button", { name: "Додати з карти" }).click();
+    const point = await freeMapPoint(page);
+    await page.mouse.click(point.x, point.y);
+
+    const slider = page.getByLabel(/Готовий йти пішки/);
+    await expect(slider).toHaveValue("15");
+
+    const first = page.waitForRequest("**/api/plans");
+    await page.getByRole("button", { name: "Знайти парковку" }).click();
+    expect((await first).postDataJSON().preferences.maxWalkMin).toBe(15);
+    await expect(page.getByRole("heading", { name: "Варіанти паркування" })).toBeVisible();
+    await expect(page.getByText(/Ліміт пішки: 15 хв/)).toBeVisible();
+
+    await slider.fill("8");
+    await expect(page.getByText("Готовий йти пішки: до 8 хв")).toBeVisible();
+    const second = page.waitForRequest("**/api/plans");
+    await page.getByRole("button", { name: "Знайти парковку" }).click();
+    expect((await second).postDataJSON().preferences.maxWalkMin).toBe(8);
+  });
+
+  // The real planner, the real database: close stops share one parking, distant ones do not.
+  const A = { label: "A", lat: 49.8419, lng: 24.0315, dwellMin: 60 };
+  const plan = async (request: import("@playwright/test").APIRequestContext, stops: object[]) => {
+    const res = await request.post("/api/plans", {
+      data: { stops, arrivalAt: "2026-11-09T11:00:00+02:00" },
+    });
+    expect(res.status()).toBe(200);
+    const json = await res.json();
+    return json.plans.find((p: { label: string }) => p.label === "balanced");
+  };
+
+  test("two stops about 600 m apart get one parking", async ({ request }) => {
+    const balanced = await plan(request, [A, { ...A, label: "B", lng: A.lng + 0.0084 }]);
+    expect(balanced.groups).toHaveLength(1);
+    expect(balanced.groups[0].stopIdx).toEqual([0, 1]);
+  });
+
+  test("two stops about 2.4 km apart get two parkings, and the answer says why", async ({
+    request,
+  }) => {
+    const balanced = await plan(request, [A, { ...A, label: "B", lng: A.lng + 0.0334 }]);
+    expect(balanced.groups).toHaveLength(2);
+    expect(balanced.groups[1].why.join(" ")).toContain("потрібна ще одна парковка");
+  });
+});

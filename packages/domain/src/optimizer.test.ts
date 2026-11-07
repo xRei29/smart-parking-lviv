@@ -195,3 +195,47 @@ describe("memoizedFee", () => {
     expect(m.calls()).toBe(3);
   });
 });
+
+describe("walking between the stops of a group", () => {
+  const twoStops = (between: number): PlanningInput => ({
+    stops: [
+      { label: "A", lat: 0, lng: 0, dwellMin: 30 },
+      { label: "B", lat: 0, lng: 0, dwellMin: 30 },
+    ],
+    candidates: [candidate(1, null, 0)],
+    walkToStops: [[4, 5]],
+    walkBetweenStops: [
+      [0, between],
+      [between, 0],
+    ],
+    valuePerMin: 1,
+    maxWalkMin: 15,
+  });
+
+  it("accepts a group whose neighbouring stops are within the limit and reports the longest leg", () => {
+    const result = evaluateGroup(twoStops(10), 0, [0, 1], WED_10);
+    if (!result.ok) throw new Error("rejected");
+    expect(result.evaluation.maxLegMin).toBe(10);
+    expect(result.evaluation.maxWalkToStopMin).toBe(5);
+    expect(result.evaluation.walkMin).toBe(4 + 10 + 5);
+  });
+
+  it("rejects a group whose stops are farther apart than the limit, whatever the parking", () => {
+    expect(evaluateGroup(twoStops(16), 0, [0, 1], WED_10)).toEqual({ ok: false, reason: "tooFar" });
+    expect(evaluateGroup(twoStops(15), 0, [0, 1], WED_10).ok).toBe(true); // the limit itself is allowed
+  });
+
+  it("a single stop has no legs", () => {
+    const input = oneStop([candidate(1, null, 0)], [3]);
+    const result = evaluateGroup(input, 0, [0], WED_10);
+    if (!result.ok) throw new Error("rejected");
+    expect(result.evaluation.maxLegMin).toBe(0);
+  });
+
+  it("an unreachable leg makes the group impossible", () => {
+    expect(evaluateGroup(twoStops(Infinity), 0, [0, 1], WED_10)).toEqual({
+      ok: false,
+      reason: "unreachable",
+    });
+  });
+});

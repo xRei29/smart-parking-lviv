@@ -61,12 +61,21 @@ export interface PlanChoice {
 }
 
 interface State {
+  /** Number of parkings (groups) so far. */
+  groups: number;
   total: number;
   choice: PlanChoice;
   prev: State | null;
 }
 
-/** Step 4: the cheapest way to cover all stops with consecutive groups (dynamic programming). */
+/**
+ * Step 4: covers all stops with consecutive groups (dynamic programming).
+ *
+ * With `preferFewerParkings` (the default) the winner has the fewest parkings, and among those the
+ * lowest cost: states are compared as the pair (groups, cost). Both parts only grow when a group
+ * is added, so the best way to a state is made of best ways to the earlier states, and the
+ * programming stays exact. Without the option only the cost counts.
+ */
 export function assemblePlan(
   input: PlanningInput,
   ranked: RankedIntervals,
@@ -83,13 +92,15 @@ export function assemblePlan(
       for (const evaluation of ranked.get(intervalKey(first, end - 1)) ?? []) {
         const candidate = evaluation.candidateIndex;
         const consider = (total: number, prev: State | null) => {
+          const state: State = {
+            groups: (prev?.groups ?? 0) + 1,
+            total,
+            choice: { group, candidateIndex: candidate },
+            prev,
+          };
           const known = best[end]!.get(candidate);
-          if (!known || total < known.total) {
-            best[end]!.set(candidate, {
-              total,
-              choice: { group, candidateIndex: candidate },
-              prev,
-            });
+          if (!known || isBetter(state, known, config.preferFewerParkings)) {
+            best[end]!.set(candidate, state);
           }
         };
         if (first === 0) {
@@ -109,12 +120,20 @@ export function assemblePlan(
   }
 
   let winner: State | undefined;
-  for (const state of best[n]!.values()) if (!winner || state.total < winner.total) winner = state;
+  for (const state of best[n]!.values()) {
+    if (!winner || isBetter(state, winner, config.preferFewerParkings)) winner = state;
+  }
   if (!winner) return null;
 
   const choices: PlanChoice[] = [];
   for (let state: State | null = winner; state; state = state.prev) choices.unshift(state.choice);
   return choices;
+}
+
+/** True when plan state `a` is better than `b`: fewer parkings first (if asked), then cheaper. */
+function isBetter(a: State, b: State, preferFewerParkings: boolean): boolean {
+  if (preferFewerParkings && a.groups !== b.groups) return a.groups < b.groups;
+  return a.total < b.total;
 }
 
 export interface EvaluatedPlan {
@@ -196,6 +215,10 @@ const signature = (input: PlanningInput, plan: PlanChoice[]): string =>
  * duplicates and labels up to three: `balanced` (optimal for the user's value), `economy`
  * (the lowest fee) and `closest` (the least walking). A label is given only if that plan is
  * strictly better than `balanced` on its own axis.
+ *
+ * Every plan has the fewest parkings possible (see `assemblePlan`), so the labels compare plans
+ * with the same number of parkings. The minimum does not depend on `v`: only walking limits
+ * decide it.
  *
  * `rankingsByValue[i]` must be a `rankAllGroups` result made with `valuePerMin = values[i]`.
  * One of `values` must equal `input.valuePerMin` (the user's value).

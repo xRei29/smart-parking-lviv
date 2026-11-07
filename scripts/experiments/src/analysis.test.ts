@@ -3,6 +3,8 @@ import {
   MAIN_V,
   SENSITIVITY_VALUES,
   buildCharts,
+  convenience,
+  multiParkingScenarios,
   buildReport,
   byNumberOfStops,
   commonScenarios,
@@ -28,13 +30,14 @@ function row(over: Partial<ResultRow> & Pick<ResultRow, "scenario" | "algo">): R
     walkMin: 10,
     driveMin: 0,
     maxWalkToStopMin: 5,
+    maxLegMin: 3,
     violatesMaxWalk: false,
     computeMs: 1,
     ...over,
   };
 }
 
-const ALGOS: AlgoId[] = ["B1", "B2", "B3", "B4"];
+const ALGOS: AlgoId[] = ["B1", "B2", "B3", "B4", "B4c"];
 
 /** Three scenarios, every algorithm; costs make B4 the cheapest in two of three. */
 function sample(): ResultRow[] {
@@ -43,6 +46,8 @@ function sample(): ResultRow[] {
     B2: [140, 150, 160],
     B3: [100, 110, 120],
     B4: [100, 90, 125],
+    // the cost-only reference is never dearer than B4; in scenario 2 it uses two parkings
+    B4c: [100, 80, 120],
   };
   return ALGOS.flatMap((algo) =>
     [1, 2, 3].map((scenario) =>
@@ -50,7 +55,7 @@ function sample(): ResultRow[] {
         scenario,
         algo,
         totalCost: costs[algo][scenario - 1]!,
-        k: algo === "B4" && scenario === 2 ? 2 : 1,
+        k: (algo === "B4" || algo === "B4c") && scenario === 2 ? 2 : 1,
         violatesMaxWalk: algo === "B1" && scenario === 1,
         nStops: scenario,
       }),
@@ -99,6 +104,47 @@ describe("pairedAgainstB4", () => {
   });
 });
 
+describe("scenarios that need several parkings", () => {
+  it("are those that B4 solves and B3 does not", () => {
+    const rows = sample();
+    expect([...multiParkingScenarios(rows)]).toEqual([]);
+    rows.find((r) => r.algo === "B3" && r.scenario === 2)!.feasible = false;
+    expect([...multiParkingScenarios(rows)]).toEqual([2]);
+  });
+
+  it("the summary can describe just them", () => {
+    const rows = sample();
+    rows.find((r) => r.algo === "B3" && r.scenario === 2)!.feasible = false;
+    const multi = summarize(rows, MAIN_V, multiParkingScenarios(rows));
+    const b4 = multi.find((s) => s.algo === "B4")!;
+    expect(b4).toMatchObject({ commonScenarios: 1, meanCost: 90, meanParkings: 2 });
+    expect(multi.find((s) => s.algo === "B3")!.commonScenarios).toBe(0);
+  });
+});
+
+describe("the price of convenience", () => {
+  it("is B4 minus the cost-only reference on the same scenarios", () => {
+    const price = convenience(sample());
+    // B4 - B4c = (100-100, 90-80, 125-120) = (0, 10, 5): on average 5
+    expect(price.n).toBe(3);
+    expect(price.extraCostUah).toBeCloseTo(5, 10);
+    expect(price.extraCostPercent).toBeCloseTo((5 / ((100 + 80 + 120) / 3)) * 100, 10);
+    expect(price.shareDifferentCount).toBe(0); // both split scenario 2
+    expect(price.parkingsB4).toBeCloseTo(4 / 3, 10);
+  });
+
+  it("counts scenarios where the rule changed the number of parkings", () => {
+    const rows = sample();
+    // the reference splits scenario 3 into two parkings while B4 keeps one
+    const ref = rows.find((r) => r.algo === "B4c" && r.scenario === 3)!;
+    ref.k = 2;
+    const price = convenience(rows);
+    expect(price.shareDifferentCount).toBeCloseTo(1 / 3, 10);
+    expect(price.shareOneParkingB4).toBeCloseTo(2 / 3, 10);
+    expect(price.shareOneParkingB4c).toBeCloseTo(1 / 3, 10);
+  });
+});
+
 describe("valid-only comparison", () => {
   it("leaves out scenarios where the baseline broke the walking limit", () => {
     // In the sample B1 violates the limit in scenario 1 only
@@ -126,14 +172,14 @@ describe("sensitivity and by-stops tables", () => {
 
   it("has a row per value of v and algorithm", () => {
     const table = sensitivity(rows);
-    expect(table).toHaveLength(SENSITIVITY_VALUES.length * 4);
+    expect(table).toHaveLength(SENSITIVITY_VALUES.length * 5);
     const b3At4 = table.find((r) => r.v === 4 && r.algo === "B3")!;
     expect(b3At4.meanCost).toBeCloseTo(110 * 4, 10);
   });
 
   it("splits the scenarios by the number of stops", () => {
     const table = byNumberOfStops(rows);
-    expect(table).toHaveLength(5 * 4);
+    expect(table).toHaveLength(5 * 5);
     expect(table.find((r) => r.nStops === 2 && r.algo === "B4")!.shareMultiPark).toBe(1);
     expect(Number.isNaN(table.find((r) => r.nStops === 5 && r.algo === "B1")!.meanCost)).toBe(true);
   });
@@ -187,6 +233,8 @@ describe("files", () => {
       summary,
       paired,
       pairedAgainstB4(rows, MAIN_V, true),
+      convenience(rows),
+      summarize(rows, MAIN_V, multiParkingScenarios(rows)),
       sens,
       byStops,
     );

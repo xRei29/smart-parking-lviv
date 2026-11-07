@@ -24,6 +24,8 @@ export interface ResultRow {
   walkMin: number;
   driveMin: number;
   maxWalkToStopMin: number;
+  /** The longest walk between two neighbouring stops of one parking, minutes. */
+  maxLegMin: number;
   violatesMaxWalk: boolean;
   /** Only measured for the main value of v. */
   computeMs: number | null;
@@ -72,6 +74,8 @@ export interface SummaryRow {
   meanWalk: number;
   meanDrive: number;
   shareMultiPark: number;
+  /** Mean number of parkings per plan. */
+  meanParkings: number;
   shareViolatesMaxWalk: number;
   /** Plans that respect the walking limit, and their mean cost. */
   validPlans: number;
@@ -80,11 +84,31 @@ export interface SummaryRow {
   computeP95Ms: number;
 }
 
-export function summarize(rows: readonly ResultRow[], v = MAIN_V): SummaryRow[] {
-  const common = commonScenarios(rows, v);
+/**
+ * Scenarios where ONE parking is impossible (the algorithm B3 finds no plan) but the full
+ * algorithm B4 finds one: the cases that need several parkings.
+ */
+export function multiParkingScenarios(rows: readonly ResultRow[], v = MAIN_V): Set<number> {
+  const solved = (algo: AlgoId) =>
+    new Set(rows.filter((r) => r.algo === algo && r.v === v && r.feasible).map((r) => r.scenario));
+  const b3 = solved("B3");
+  return new Set([...solved("B4")].filter((id) => !b3.has(id)));
+}
+
+/**
+ * Summary table. By default it compares the scenarios that EVERY algorithm solved; pass
+ * `only` to describe another set of scenarios (for example `multiParkingScenarios`).
+ */
+export function summarize(
+  rows: readonly ResultRow[],
+  v = MAIN_V,
+  only?: ReadonlySet<number>,
+): SummaryRow[] {
+  const common = only ?? commonScenarios(rows, v);
   return ALGO_IDS.map((algo) => {
     const all = rows.filter((r) => r.algo === algo && r.v === v);
-    const col = column(rows, algo, v, common);
+    // only solved scenarios count (for a custom set an algorithm may have no plan in some)
+    const col = column(rows, algo, v, common).filter((r) => r.feasible);
     const times = all.map((r) => r.computeMs).filter((t): t is number => t !== null);
     const share = (pick: (r: ResultRow) => boolean) =>
       col.length === 0 ? NaN : col.filter(pick).length / col.length;
@@ -105,6 +129,7 @@ export function summarize(rows: readonly ResultRow[], v = MAIN_V): SummaryRow[] 
       meanWalk: mean(col.map((r) => r.walkMin)),
       meanDrive: mean(col.map((r) => r.driveMin)),
       shareMultiPark: share((r) => r.k > 1),
+      meanParkings: mean(col.map((r) => r.k)),
       shareViolatesMaxWalk: share((r) => r.violatesMaxWalk),
       validPlans: col.filter((r) => !r.violatesMaxWalk).length,
       meanCostValid: mean(col.filter((r) => !r.violatesMaxWalk).map((r) => r.totalCost)),
@@ -153,6 +178,52 @@ export function pairedAgainstB4(
       b4Losses: c.losses,
     };
   });
+}
+
+export interface ConvenienceRow {
+  n: number;
+  /** Mean extra cost of B4 over B4c: what the rule "one parking first" costs, UAH. */
+  extraCostUah: number;
+  extraCostPercent: number;
+  ci95: number;
+  /** B4 minus B4c, on average (negative = B4 walks less). */
+  walkDeltaMin: number;
+  feeDeltaUah: number;
+  /** Mean number of parkings. */
+  parkingsB4: number;
+  parkingsB4c: number;
+  /** Share of scenarios where the two algorithms give plans with different numbers of parkings. */
+  shareDifferentCount: number;
+  /** Share of scenarios with one parking. */
+  shareOneParkingB4: number;
+  shareOneParkingB4c: number;
+}
+
+/** The price of convenience: B4 (one parking first) against the cost-only reference B4c. */
+export function convenience(rows: readonly ResultRow[], v = MAIN_V): ConvenienceRow {
+  const common = commonScenarios(rows, v);
+  const b4 = column(rows, "B4", v, common);
+  const b4c = column(rows, "B4c", v, common);
+  const cost = comparePaired(
+    b4.map((r) => r.totalCost),
+    b4c.map((r) => r.totalCost),
+  );
+  const share = (list: readonly ResultRow[], pick: (r: ResultRow) => boolean) =>
+    list.length === 0 ? NaN : list.filter(pick).length / list.length;
+  return {
+    n: cost.n,
+    extraCostUah: cost.meanDifference,
+    extraCostPercent: (cost.meanDifference / mean(b4c.map((r) => r.totalCost))) * 100,
+    ci95: cost.ci95,
+    walkDeltaMin: mean(b4.map((r) => r.walkMin)) - mean(b4c.map((r) => r.walkMin)),
+    feeDeltaUah: mean(b4.map((r) => r.feeUah)) - mean(b4c.map((r) => r.feeUah)),
+    parkingsB4: mean(b4.map((r) => r.k)),
+    parkingsB4c: mean(b4c.map((r) => r.k)),
+    shareDifferentCount:
+      b4.length === 0 ? NaN : b4.filter((r, i) => r.k !== b4c[i]!.k).length / b4.length,
+    shareOneParkingB4: share(b4, (r) => r.k === 1),
+    shareOneParkingB4c: share(b4c, (r) => r.k === 1),
+  };
 }
 
 export interface SensitivityRow {
@@ -228,6 +299,7 @@ export function resultsCsv(rows: readonly ResultRow[]): string {
       "walk_min",
       "drive_min",
       "max_walk_to_stop_min",
+      "max_leg_min",
       "violates_max_walk",
       "compute_ms",
     ],
@@ -246,6 +318,7 @@ export function resultsCsv(rows: readonly ResultRow[]): string {
       r.walkMin,
       r.driveMin,
       r.maxWalkToStopMin,
+      r.maxLegMin,
       r.violatesMaxWalk,
       r.computeMs,
     ]),
@@ -268,6 +341,7 @@ export function summaryCsv(summary: readonly SummaryRow[]): string {
       "mean_walk_min",
       "mean_drive_min",
       "share_multi_parking",
+      "mean_parkings",
       "share_violates_max_walk",
       "valid_plans",
       "mean_cost_valid_uah",
@@ -288,6 +362,7 @@ export function summaryCsv(summary: readonly SummaryRow[]): string {
       s.meanWalk,
       s.meanDrive,
       s.shareMultiPark,
+      s.meanParkings,
       s.shareViolatesMaxWalk,
       s.validPlans,
       s.meanCostValid,
@@ -319,6 +394,39 @@ export function pairedCsv(paired: readonly PairedRow[]): string {
       p.ties,
       p.b4Losses,
     ]),
+  );
+}
+
+export function convenienceCsv(c: ConvenienceRow): string {
+  return toCsv(
+    [
+      "n",
+      "extra_cost_uah",
+      "extra_cost_percent",
+      "ci95",
+      "walk_delta_min",
+      "fee_delta_uah",
+      "parkings_b4",
+      "parkings_b4c",
+      "share_different_count",
+      "share_one_parking_b4",
+      "share_one_parking_b4c",
+    ],
+    [
+      [
+        c.n,
+        c.extraCostUah,
+        c.extraCostPercent,
+        c.ci95,
+        c.walkDeltaMin,
+        c.feeDeltaUah,
+        c.parkingsB4,
+        c.parkingsB4c,
+        c.shareDifferentCount,
+        c.shareOneParkingB4,
+        c.shareOneParkingB4c,
+      ],
+    ],
   );
 }
 
@@ -458,6 +566,8 @@ export function buildReport(
   summary: readonly SummaryRow[],
   paired: readonly PairedRow[],
   pairedValid: readonly PairedRow[],
+  price: ConvenienceRow,
+  multi: readonly SummaryRow[],
   sens: readonly SensitivityRow[],
   byStops: readonly ByStopsRow[],
 ): string {
@@ -504,12 +614,12 @@ export function buildReport(
 - **Покриття:** ${summary.map((s) => `${s.algo} — ${s.feasible}/${s.scenarios}`).join(", ")}. Алгоритми з обмеженням ходьби (B3, B4) не мають права ставити авто далі за ліміт; якщо одна парковка не підходить для всіх точок, B3 не знаходить плану, а B4 ділить точки на групи.
 - Сценарій: 1–5 точок у центрі Львова (перша — у колі 1,5 км від площі Ринок, кожна наступна — на 150–1500 м від попередньої), перебування 15–180 хв кроком 5, прибуття випадкового дня тижня 9–15.11.2026 між 07:00 і 22:00.
 - Відстані пішки: ${ctx.provider}${ctx.degradedScenarios > 0 ? ` (для ${ctx.degradedScenarios} сценаріїв OSRM був недоступний, використано оцінку за прямою)` : ""}.
-- Кандидати: до 400 найближчих у радіусі ${ctx.candidateRadiusM} м від точок. Ліміт ходьби до кожної точки: ${ctx.maxWalkMin} хв.
-- **Єдина функція вартості** для всіх алгоритмів: \`Σ Cost(p, G) + v · (переїзди + перепаркування)\`, де \`Cost = Fee + v · (Walk + Search)\`. Ліміт ходьби **не** застосовується під час оцінювання, щоб B1 і B2 теж можна було оцінити; порушення рахуються окремо.
+- Кандидати: до 400 найближчих у радіусі ${ctx.candidateRadiusM} м від точок. Ліміт ходьби: **${ctx.maxWalkMin} хв** на кожен окремий перехід (парковка → точка, точка → точка).
+- **Єдина функція вартості** для всіх алгоритмів: \`Σ Cost(p, G) + v · (переїзди + перепаркування)\`, де \`Cost = Fee + v · (Walk + Search)\`. Ліміт ходьби **не** застосовується під час оцінювання, щоб B1 і B2 теж можна було оцінити; порушення (довший за ліміт перехід, у тому числі між точками) рахуються окремо.
 - Основна ціна хвилини v = ${MAIN_V} грн; чутливість — v ∈ {${SENSITIVITY_VALUES.join(", ")}}.
 - Дата запуску: ${ctx.generatedAt}${ctx.commit ? `, коміт \`${ctx.commit}\`` : ""}.
 
-Алгоритми: **B1** — кандидат, найближчий до центроїда точок; **B2** — найдешевша зона в радіусі 500 м від центроїда; **B3** — наша функція вартості, але завжди одна парковка; **B4** — повний алгоритм із групами (динамічне програмування) і пресетами v.
+Алгоритми: **B1** — кандидат, найближчий до центроїда точок; **B2** — найдешевша зона в радіусі 500 м від центроїда; **B3** — наша функція вартості, але завжди одна парковка; **B4** — повний алгоритм із групами (динамічне програмування) і пресетами v за правилом **«спершу одна парковка»**: менше парковок завжди краще, а вартість вирішує лише між планами з однаковою кількістю парковок; **B4c** — еталон: той самий алгоритм, але плани порівнюються лише за вартістю (колишня поведінка), щоб показати «ціну зручності».
 
 ## Підсумок (v = ${MAIN_V})
 
@@ -545,6 +655,58 @@ ${table(
 )}
 
 ![Середня вартість](charts/cost.svg)
+
+## Сценарії, де одна парковка неможлива (потрібно кілька)
+
+Тут B3 не знаходить плану, бо жодне одне місце не дає дійти пішки до всіх точок у межах ліміту. Алгоритми B1 і B2 ставлять авто в одне місце попри це й порушують ліміт ходьби; B4 і B4c ділять точки на групи.
+
+${table(
+  [
+    "Алгоритм",
+    "Сценаріїв",
+    "Сер. вартість, грн",
+    "Плата, грн",
+    "Ходьба, хв",
+    "Переїзд, хв",
+    "Сер. парковок",
+    "Порушення ліміту ходьби",
+  ],
+  multi
+    .filter((s) => s.algo !== "B3" && s.commonScenarios > 0)
+    .map((s) => [
+      `${s.algo} ${s.name}`,
+      String(s.commonScenarios),
+      n2(s.meanCost),
+      n2(s.meanFee),
+      n2(s.meanWalk),
+      n2(s.meanDrive),
+      n2(s.meanParkings),
+      pct(s.shareViolatesMaxWalk),
+    ]),
+)}
+
+## Ціна зручності: B4 (спершу одна парковка) проти B4c (лише за вартістю)
+
+Скільки гривень і хвилин коштує правило «одна парковка, якщо можна дійти пішки».
+
+${table(
+  ["Показник", "Значення"],
+  [
+    ["Сценаріїв", String(price.n)],
+    [
+      "Сер. надбавка до вартості (B4 − B4c), грн",
+      `${n2(price.extraCostUah)} ± ${n2(price.ci95)} (${n2(price.extraCostPercent)}%)`,
+    ],
+    ["Різниця ходьби (B4 − B4c), хв", n2(price.walkDeltaMin)],
+    ["Різниця плати (B4 − B4c), грн", n2(price.feeDeltaUah)],
+    ["Сер. кількість парковок: B4 / B4c", `${n2(price.parkingsB4)} / ${n2(price.parkingsB4c)}`],
+    [
+      "Частка сценаріїв з однією парковкою: B4 / B4c",
+      `${pct(price.shareOneParkingB4)} / ${pct(price.shareOneParkingB4c)}`,
+    ],
+    ["Сценаріїв, де кількість парковок різна", pct(price.shareDifferentCount)],
+  ],
+)}
 
 ## B4 проти базових алгоритмів (парне порівняння на тих самих сценаріях)
 
@@ -620,6 +782,7 @@ ${table(
 - Завантаженість майданчиків **змодельована** (демо-дані), тарифи — демо-значення; висновки стосуються моделі, а не реального міста.
 - Сценарії випадкові й не відтворюють реальних маршрутів водіїв; вони покривають і близькі, і далекі точки.
 - Час розрахунку — лише робота алгоритму (рейтинг груп, динамічне програмування), без запитів до OSRM і БД.
-- Усі алгоритми оцінюються моделлю вартості, яку оптимізує B3/B4, тому перевага B3/B4 над B1/B2 за цією метрикою очікувана; цікавіше порівняння B4 з B3 (ефект груп і кількох парковок).
+- Усі алгоритми оцінюються моделлю вартості, яку оптимізує B3/B4, тому перевага B3/B4 над B1/B2 за цією метрикою очікувана.
+- За правилом «спершу одна парковка» B4 збігається з B3 там, де одна парковка можлива; його перевага над B3 — покриття сценаріїв, де одна парковка неможлива (B3 тоді не знаходить плану). За вартістю B4 не може бути дешевшим за еталон B4c: різниця між ними — «ціна зручності» (розділ вище).
 `;
 }

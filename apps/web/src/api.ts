@@ -146,6 +146,8 @@ export interface PlanResponse {
     candidates: number;
     computedMs: number;
     degraded: boolean;
+    /** The longest single walk the plans respect, minutes. */
+    walkLimitMin: number;
     reason?: "no_candidates" | "no_feasible_parking";
   };
 }

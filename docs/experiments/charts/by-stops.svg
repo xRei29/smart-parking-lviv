@@ -6,41 +6,47 @@
 <line x1="72" x2="696" y1="356" y2="356" stroke="#e5e7eb"/>
 <text x="64" y="360" text-anchor="end" font-size="12" fill="#4b5563">0</text>
 <line x1="72" x2="696" y1="296" y2="296" stroke="#e5e7eb"/>
-<text x="64" y="300" text-anchor="end" font-size="12" fill="#4b5563">50</text>
+<text x="64" y="300" text-anchor="end" font-size="12" fill="#4b5563">40</text>
 <line x1="72" x2="696" y1="236" y2="236" stroke="#e5e7eb"/>
-<text x="64" y="240" text-anchor="end" font-size="12" fill="#4b5563">100</text>
+<text x="64" y="240" text-anchor="end" font-size="12" fill="#4b5563">80</text>
 <line x1="72" x2="696" y1="176" y2="176" stroke="#e5e7eb"/>
-<text x="64" y="180" text-anchor="end" font-size="12" fill="#4b5563">150</text>
+<text x="64" y="180" text-anchor="end" font-size="12" fill="#4b5563">120</text>
 <line x1="72" x2="696" y1="116" y2="116" stroke="#e5e7eb"/>
-<text x="64" y="120" text-anchor="end" font-size="12" fill="#4b5563">200</text>
+<text x="64" y="120" text-anchor="end" font-size="12" fill="#4b5563">160</text>
 <line x1="72" x2="696" y1="56" y2="56" stroke="#e5e7eb"/>
-<text x="64" y="60" text-anchor="end" font-size="12" fill="#4b5563">250</text>
+<text x="64" y="60" text-anchor="end" font-size="12" fill="#4b5563">200</text>
 <text transform="rotate(-90 18 210)" x="18" y="210" text-anchor="middle" font-size="13" fill="#374151">грн</text>
 <line x1="72" x2="696" y1="356" y2="356" stroke="#374151"/>
-<polyline points="72,311.7511810406831 228,245.89893215715858 384,207.10177218764576 540,113.01020390540475 696,111.77899761410399" fill="none" stroke="#2563eb" stroke-width="2.5"/>
-<circle cx="72" cy="311.7511810406831" r="4" fill="#2563eb"/>
-<circle cx="228" cy="245.89893215715858" r="4" fill="#2563eb"/>
-<circle cx="384" cy="207.10177218764576" r="4" fill="#2563eb"/>
-<circle cx="540" cy="113.01020390540475" r="4" fill="#2563eb"/>
-<circle cx="696" cy="111.77899761410399" r="4" fill="#2563eb"/>
-<polyline points="72,339.5790572607815 228,303.1020493062858 384,287.62287157709386 540,246.293825956041 696,240.1661064621862" fill="none" stroke="#d97706" stroke-width="2.5"/>
-<circle cx="72" cy="339.5790572607815" r="4" fill="#d97706"/>
-<circle cx="228" cy="303.1020493062858" r="4" fill="#d97706"/>
-<circle cx="384" cy="287.62287157709386" r="4" fill="#d97706"/>
-<circle cx="540" cy="246.293825956041" r="4" fill="#d97706"/>
-<circle cx="696" cy="240.1661064621862" r="4" fill="#d97706"/>
-<polyline points="72,344.00630453871065 228,291.479640637359 384,255.72023807142884 540,180.6376683684368 696,187.95135487782557" fill="none" stroke="#059669" stroke-width="2.5"/>
-<circle cx="72" cy="344.00630453871065" r="4" fill="#059669"/>
-<circle cx="228" cy="291.479640637359" r="4" fill="#059669"/>
-<circle cx="384" cy="255.72023807142884" r="4" fill="#059669"/>
-<circle cx="540" cy="180.6376683684368" r="4" fill="#059669"/>
-<circle cx="696" cy="187.95135487782557" r="4" fill="#059669"/>
-<polyline points="72,344.00630453871065 228,318.16187123190804 384,295.72874229137966 540,274.182812211827 696,267.45259643082727" fill="none" stroke="#7c3aed" stroke-width="2.5"/>
-<circle cx="72" cy="344.00630453871065" r="4" fill="#7c3aed"/>
-<circle cx="228" cy="318.16187123190804" r="4" fill="#7c3aed"/>
-<circle cx="384" cy="295.72874229137966" r="4" fill="#7c3aed"/>
-<circle cx="540" cy="274.182812211827" r="4" fill="#7c3aed"/>
-<circle cx="696" cy="267.45259643082727" r="4" fill="#7c3aed"/>
+<polyline points="72,300.6889763008539 228,248.8880953455258 384,169.36860706890414 540,182.0410852863811 696,107.56942552626839" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+<circle cx="72" cy="300.6889763008539" r="4" fill="#2563eb"/>
+<circle cx="228" cy="248.8880953455258" r="4" fill="#2563eb"/>
+<circle cx="384" cy="169.36860706890414" r="4" fill="#2563eb"/>
+<circle cx="540" cy="182.0410852863811" r="4" fill="#2563eb"/>
+<circle cx="696" cy="107.56942552626839" r="4" fill="#2563eb"/>
+<polyline points="72,335.47382157597684 228,303.23020781605686 384,278.0209145065142 540,247.7820054288305 696,233.4155786159324" fill="none" stroke="#d97706" stroke-width="2.5"/>
+<circle cx="72" cy="335.47382157597684" r="4" fill="#d97706"/>
+<circle cx="228" cy="303.23020781605686" r="4" fill="#d97706"/>
+<circle cx="384" cy="278.0209145065142" r="4" fill="#d97706"/>
+<circle cx="540" cy="247.7820054288305" r="4" fill="#d97706"/>
+<circle cx="696" cy="233.4155786159324" r="4" fill="#d97706"/>
+<polyline points="72,341.0078806733883 228,308.4541643699682 384,282.142583051336 540,253.17806960684715 696,242.04563157200957" fill="none" stroke="#059669" stroke-width="2.5"/>
+<circle cx="72" cy="341.0078806733883" r="4" fill="#059669"/>
+<circle cx="228" cy="308.4541643699682" r="4" fill="#059669"/>
+<circle cx="384" cy="282.142583051336" r="4" fill="#059669"/>
+<circle cx="540" cy="253.17806960684715" r="4" fill="#059669"/>
+<circle cx="696" cy="242.04563157200957" r="4" fill="#059669"/>
+<polyline points="72,341.0078806733883 228,308.4541643699682 384,282.142583051336 540,253.17806960684715 696,242.04563157200957" fill="none" stroke="#7c3aed" stroke-width="2.5"/>
+<circle cx="72" cy="341.0078806733883" r="4" fill="#7c3aed"/>
+<circle cx="228" cy="308.4541643699682" r="4" fill="#7c3aed"/>
+<circle cx="384" cy="282.142583051336" r="4" fill="#7c3aed"/>
+<circle cx="540" cy="253.17806960684715" r="4" fill="#7c3aed"/>
+<circle cx="696" cy="242.04563157200957" r="4" fill="#7c3aed"/>
+<polyline points="72,341.0078806733883 228,313.13852650086767 384,286.5021411242411 540,260.722423078835 696,245.09730978370524" fill="none" stroke="#dc2626" stroke-width="2.5"/>
+<circle cx="72" cy="341.0078806733883" r="4" fill="#dc2626"/>
+<circle cx="228" cy="313.13852650086767" r="4" fill="#dc2626"/>
+<circle cx="384" cy="286.5021411242411" r="4" fill="#dc2626"/>
+<circle cx="540" cy="260.722423078835" r="4" fill="#dc2626"/>
+<circle cx="696" cy="245.09730978370524" r="4" fill="#dc2626"/>
 <text x="72" y="376" text-anchor="middle" font-size="12" fill="#111827">1</text>
 <text x="228" y="376" text-anchor="middle" font-size="12" fill="#111827">2</text>
 <text x="384" y="376" text-anchor="middle" font-size="12" fill="#111827">3</text>
@@ -51,4 +57,5 @@
 <rect x="242" y="32" width="14" height="14" fill="#d97706"/><text x="262" y="44" font-size="13" fill="#111827">B2</text>
 <rect x="412" y="32" width="14" height="14" fill="#059669"/><text x="432" y="44" font-size="13" fill="#111827">B3</text>
 <rect x="582" y="32" width="14" height="14" fill="#7c3aed"/><text x="602" y="44" font-size="13" fill="#111827">B4</text>
+<rect x="752" y="32" width="14" height="14" fill="#dc2626"/><text x="772" y="44" font-size="13" fill="#111827">B4c</text>
 </svg>

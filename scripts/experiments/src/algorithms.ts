@@ -11,13 +11,16 @@ import {
   type RankedIntervals,
 } from "@smart-parking/domain";
 
-export type AlgoId = "B1" | "B2" | "B3" | "B4";
+export type AlgoId = "B1" | "B2" | "B3" | "B4" | "B4c";
 
 export const ALGORITHMS: { id: AlgoId; name: string }[] = [
   { id: "B1", name: "Найближче до центроїда" },
   { id: "B2", name: "Найдешевша зона поруч" },
   { id: "B3", name: "Функція вартості, одна парковка" },
-  { id: "B4", name: "Повний алгоритм (групи, DP)" },
+  { id: "B4", name: "Повний алгоритм (групи, DP, спершу одна парковка)" },
+  // A reference, not one of PLAN 7.5: the same algorithm that compares plans by cost alone,
+  // so the report can show what the rule "one parking first" costs the driver.
+  { id: "B4c", name: "Еталон: те саме, але лише за вартістю (без правила «одна парковка»)" },
 ];
 
 /** B2 looks for parking this close to the centroid of the stops, metres. */
@@ -108,4 +111,24 @@ export function runB4(
   const plans = choosePlans(input, values, rankingsByValue, arrivalAt, drive, fee);
   const balanced = plans.find((p) => p.label === "balanced");
   return { choices: balanced ? balanced.plan.choices : null };
+}
+
+/**
+ * B4c (reference): the full algorithm WITHOUT the rule "one parking first": plans are compared by
+ * cost alone, as before. The walking limit still applies to every leg. The difference between
+ * B4 and B4c is the price of convenience.
+ */
+export function runB4c(
+  input: PlanningInput,
+  arrivalAt: Date,
+  values: readonly number[],
+  rankingsByValue: RankedIntervals[],
+  drive: DriveFn,
+  fee?: FeeFn,
+): Outcome {
+  const costOnly: PlanningInput = {
+    ...input,
+    config: { ...input.config, preferFewerParkings: false },
+  };
+  return runB4(costOnly, arrivalAt, values, rankingsByValue, drive, fee);
 }

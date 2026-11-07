@@ -24,6 +24,7 @@ import {
 import { createDb } from "../../../apps/api/src/db/client.js";
 import { FallbackDistanceProvider } from "../../../apps/api/src/modules/plans/distance/fallback.js";
 import { OsrmProvider } from "../../../apps/api/src/modules/plans/distance/osrm.js";
+import { candidateRadiusM } from "../../../apps/api/src/modules/plans/service.js";
 import { createPlansRepo, type CandidateRow } from "../../../apps/api/src/modules/plans/repo.js";
 import {
   MAIN_V,
@@ -34,9 +35,12 @@ import {
   byStopsCsv,
   pairedAgainstB4,
   pairedCsv,
+  convenience,
+  convenienceCsv,
   resultsCsv,
   sensitivity,
   sensitivityCsv,
+  multiParkingScenarios,
   summarize,
   summaryCsv,
   type ResultRow,
@@ -47,6 +51,7 @@ import {
   runB2,
   runB3,
   runB4,
+  runB4c,
   type AlgoId,
   type Outcome,
 } from "./algorithms.js";
@@ -57,9 +62,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(here, "../../..");
 
 /** The same numbers as POST /plans uses, so that the experiment measures the real planner. */
-const CANDIDATE_RADIUS_M = 900;
 const MAX_CANDIDATES = 400;
-const MAX_WALK_MIN = 12;
+const MAX_WALK_MIN = 15;
 const TOP_K = 5;
 const DEFAULT_SEED = 20261107;
 
@@ -145,7 +149,11 @@ async function main(): Promise<void> {
 
   for (const scenario of scenarios) {
     const arrivalAt = new Date(scenario.arrivalAt);
-    const found = await repo.candidatesNear(scenario.stops, CANDIDATE_RADIUS_M, MAX_CANDIDATES);
+    const found = await repo.candidatesNear(
+      scenario.stops,
+      candidateRadiusM(MAX_WALK_MIN),
+      MAX_CANDIDATES,
+    );
     if (found.length === 0) {
       skipped++;
       continue;
@@ -193,7 +201,7 @@ async function main(): Promise<void> {
     if (distance.degraded) degraded++;
 
     // Time of the algorithms for the main v (the domain work only, without OSRM and the database).
-    const times: Record<AlgoId, number> = { B1: 0, B2: 0, B3: 0, B4: 0 };
+    const times: Record<AlgoId, number> = { B1: 0, B2: 0, B3: 0, B4: 0, B4c: 0 };
     {
       const mainInput = { ...input, valuePerMin: MAIN_V };
       const freshFee = () => memoizedFee(feeWithHolidays(holidays)).fee;
@@ -216,25 +224,30 @@ async function main(): Promise<void> {
         );
         return runB4(mainInput, arrivalAt, values, rankings, drive, f);
       }).ms;
+      const fc = freshFee();
+      times.B4c = timed(() => {
+        const values = [...VALUE_PRESETS];
+        const rankings = values.map((v) =>
+          rankAllGroups({ ...mainInput, valuePerMin: v }, arrivalAt, TOP_K, fc),
+        );
+        return runB4c(mainInput, arrivalAt, values, rankings, drive, fc);
+      }).ms;
     }
 
     for (const v of SENSITIVITY_VALUES) {
       const inputV: PlanningInput = { ...input, valuePerMin: v };
       const values = [...new Set<number>([...VALUE_PRESETS, v])];
+      const rankingsOf = values.map((value) =>
+        rankingByV.get(value as (typeof SENSITIVITY_VALUES)[number])!,
+      );
       const outcomes: Record<AlgoId, Outcome> = {
         B1: runB1(inputV),
         B2: runB2(inputV, B2_RADIUS_M),
         B3: runB3(inputV, arrivalAt, fee),
-        B4: runB4(
-          inputV,
-          arrivalAt,
-          values,
-          values.map((value) => rankingByV.get(value as (typeof SENSITIVITY_VALUES)[number])!),
-          drive,
-          fee,
-        ),
+        B4: runB4(inputV, arrivalAt, values, rankingsOf, drive, fee),
+        B4c: runB4c(inputV, arrivalAt, values, rankingsOf, drive, fee),
       };
-      for (const algo of ["B1", "B2", "B3", "B4"] as const) {
+      for (const algo of ["B1", "B2", "B3", "B4", "B4c"] as const) {
         const choices = outcomes[algo].choices;
         const evaluated = choices
           ? evaluateChoices(inputV, choices, arrivalAt, drive, MAX_WALK_MIN, fee)
@@ -254,6 +267,7 @@ async function main(): Promise<void> {
           walkMin: evaluated.walkMin,
           driveMin: evaluated.driveMin,
           maxWalkToStopMin: evaluated.maxWalkToStopMin,
+          maxLegMin: evaluated.maxLegMin,
           violatesMaxWalk: evaluated.violatesMaxWalk,
           computeMs: v === MAIN_V ? times[algo] : null,
         });
@@ -271,6 +285,8 @@ async function main(): Promise<void> {
   const summary = summarize(rows);
   const paired = pairedAgainstB4(rows);
   const pairedValid = pairedAgainstB4(rows, MAIN_V, true);
+  const price = convenience(rows);
+  const multi = summarize(rows, MAIN_V, multiParkingScenarios(rows));
   const sens = sensitivity(rows);
   const byStops = byNumberOfStops(rows);
   const charts = buildCharts(summary, sens, byStops);
@@ -285,6 +301,8 @@ async function main(): Promise<void> {
     "summary.csv": summaryCsv(summary),
     "paired.csv": pairedCsv(paired),
     "paired-valid.csv": pairedCsv(pairedValid),
+    "convenience.csv": convenienceCsv(price),
+    "summary-multi-parking.csv": summaryCsv(multi),
     "sensitivity.csv": sensitivityCsv(sens),
     "by-stops.csv": byStopsCsv(byStops),
     "scenarios.json": JSON.stringify(scenarios, null, 1) + "\n",
@@ -303,7 +321,7 @@ async function main(): Promise<void> {
           sensitivityValues: SENSITIVITY_VALUES,
           presets: VALUE_PRESETS,
           maxWalkMin: MAX_WALK_MIN,
-          candidateRadiusM: CANDIDATE_RADIUS_M,
+          candidateRadiusM: candidateRadiusM(MAX_WALK_MIN),
           maxCandidates: MAX_CANDIDATES,
           topK: TOP_K,
           b2RadiusM: B2_RADIUS_M,
@@ -323,11 +341,13 @@ async function main(): Promise<void> {
         generatedAt,
         commit: gitCommit(),
         maxWalkMin: MAX_WALK_MIN,
-        candidateRadiusM: CANDIDATE_RADIUS_M,
+        candidateRadiusM: candidateRadiusM(MAX_WALK_MIN),
       },
       summary,
       paired,
       pairedValid,
+      price,
+      multi,
       sens,
       byStops,
     ),
