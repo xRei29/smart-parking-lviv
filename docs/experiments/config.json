@@ -1,0 +1,26 @@
+{
+  "seed": 20261107,
+  "scenarios": 300,
+  "solved": 300,
+  "skippedNoCandidates": 0,
+  "provider": "osrm",
+  "degradedScenarios": 0,
+  "generatedAt": "2026-11-07",
+  "commit": "34376b6",
+  "mainValuePerMin": 1.5,
+  "sensitivityValues": [0.5, 1, 1.5, 2.5, 4],
+  "presets": [0.5, 1.5, 4],
+  "maxWalkMin": 12,
+  "candidateRadiusM": 900,
+  "maxCandidates": 400,
+  "topK": 5,
+  "b2RadiusM": 500,
+  "optimizer": {
+    "searchMaxMin": 15,
+    "stayFactor": 1.1,
+    "unknownOccupancy": 0.5,
+    "searchExponent": 4,
+    "reparkMin": 8,
+    "transferEstimateMin": 10
+  }
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" width="720" height="420" role="img" aria-labelledby="t d" font-family="system-ui, Segoe UI, sans-serif">
+<title id="t">Час розрахунку, p95 (без запитів до OSRM)</title>
+<desc id="d">95-й процентиль часу розрахунку алгоритму за сценаріями.</desc>
+<rect width="720" height="420" fill="#ffffff"/>
+<text x="360" y="28" text-anchor="middle" font-size="17" font-weight="700" fill="#111827">Час розрахунку, p95 (без запитів до OSRM)</text>
+<line x1="72" x2="696" y1="356" y2="356" stroke="#e5e7eb"/>
+<text x="64" y="360" text-anchor="end" font-size="12" fill="#4b5563">0</text>
+<line x1="72" x2="696" y1="296" y2="296" stroke="#e5e7eb"/>
+<text x="64" y="300" text-anchor="end" font-size="12" fill="#4b5563">20</text>
+<line x1="72" x2="696" y1="236" y2="236" stroke="#e5e7eb"/>
+<text x="64" y="240" text-anchor="end" font-size="12" fill="#4b5563">40</text>
+<line x1="72" x2="696" y1="176" y2="176" stroke="#e5e7eb"/>
+<text x="64" y="180" text-anchor="end" font-size="12" fill="#4b5563">60</text>
+<line x1="72" x2="696" y1="116" y2="116" stroke="#e5e7eb"/>
+<text x="64" y="120" text-anchor="end" font-size="12" fill="#4b5563">80</text>
+<line x1="72" x2="696" y1="56" y2="56" stroke="#e5e7eb"/>
+<text x="64" y="60" text-anchor="end" font-size="12" fill="#4b5563">100</text>
+<text transform="rotate(-90 18 210)" x="18" y="210" text-anchor="middle" font-size="13" fill="#374151">мс</text>
+<line x1="72" x2="696" y1="356" y2="356" stroke="#374151"/>
+<rect x="103.2" y="355.86510499997746" width="93.6" height="0.13489500002253862" fill="#2563eb"/>
+<text x="150" y="349.86510499997746" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">0.04</text>
+<rect x="259.2" y="355.59558499999986" width="93.6" height="0.4044150000001423" fill="#d97706"/>
+<text x="306" y="349.59558499999986" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">0.13</text>
+<rect x="415.2" y="319.2619249999825" width="93.6" height="36.73807500001749" fill="#059669"/>
+<text x="462" y="313.2619249999825" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">12.2</text>
+<rect x="571.2" y="61.553420000023664" width="93.6" height="294.44657999997634" fill="#7c3aed"/>
+<text x="618" y="55.553420000023664" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">98.1</text>
+<text x="150" y="378" text-anchor="middle" font-size="13" fill="#111827">B1</text>
+<text x="306" y="378" text-anchor="middle" font-size="13" fill="#111827">B2</text>
+<text x="462" y="378" text-anchor="middle" font-size="13" fill="#111827">B3</text>
+<text x="618" y="378" text-anchor="middle" font-size="13" fill="#111827">B4</text>
+</svg>

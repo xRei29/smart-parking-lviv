@@ -33,6 +33,8 @@ export interface AppDeps {
   geocode?: GeocodeService;
   /** Parking optimizer; omitted in tests that do not need it. */
   plans?: PlansService;
+  /** Requests per minute and IP for POST /plans (default 30). */
+  plansRateLimitPerMin?: number;
   /** Tariffs, holidays and statistics for the administrator; needs `auth`. */
   admin?: AdminService;
   /** Plate check and fines for inspectors; needs `auth`. */
@@ -87,7 +89,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       registerFinesRoutes(app, deps.fines, deps.payments, guards);
     }
   }
-  if (deps.plans) await registerPlansRoutes(app, deps.plans);
+  if (deps.plans) {
+    await registerPlansRoutes(
+      app,
+      deps.plans,
+      undefined,
+      deps.plansRateLimitPerMin
+        ? { max: deps.plansRateLimitPerMin, timeWindow: "1 minute" }
+        : undefined,
+    );
+  }
 
   return app;
 }

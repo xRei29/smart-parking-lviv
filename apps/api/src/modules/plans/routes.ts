@@ -31,8 +31,9 @@ export async function registerPlansRoutes(
   app: FastifyInstance,
   service: PlansService,
   now: () => Date = () => new Date(),
+  rateLimit: { max: number; timeWindow: string } = PLANS_RATE_LIMIT,
 ): Promise<void> {
-  app.post("/plans", { config: { rateLimit: PLANS_RATE_LIMIT } }, async (request) => {
+  app.post("/plans", { config: { rateLimit } }, async (request) => {
     const body = bodySchema.parse(request.body);
     const outside = body.stops.findIndex(
       (s) =>

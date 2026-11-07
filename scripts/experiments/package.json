@@ -1,0 +1,22 @@
+{
+  "name": "@smart-parking/experiments",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "experiment": "tsx --env-file-if-exists=../../.env src/run.ts",
+    "loadtest": "tsx --env-file-if-exists=../../.env src/load.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@smart-parking/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/autocannon": "^7.12.7",
+    "@types/node": "^22.20.5",
+    "autocannon": "^9.0.0",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.0"
+  }
+}

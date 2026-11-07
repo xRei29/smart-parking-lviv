@@ -39,4 +39,13 @@ describe("loadEnv", () => {
     expect(() => loadEnv({ ...placeholders, NODE_ENV: "production" })).toThrow(/placeholder/);
     expect(() => loadEnv({ ...placeholders, NODE_ENV: "development" })).not.toThrow();
   });
+
+  it("limits POST /plans to 30 requests a minute unless told otherwise", () => {
+    const base = { ...secrets, DATABASE_URL: "postgresql://x" };
+    expect(loadEnv(base).PLANS_RATE_LIMIT_PER_MIN).toBe(30);
+    expect(loadEnv({ ...base, PLANS_RATE_LIMIT_PER_MIN: "100000" }).PLANS_RATE_LIMIT_PER_MIN).toBe(
+      100000,
+    );
+    expect(() => loadEnv({ ...base, PLANS_RATE_LIMIT_PER_MIN: "0" })).toThrow();
+  });
 });

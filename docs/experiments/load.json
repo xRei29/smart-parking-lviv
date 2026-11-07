@@ -1,0 +1,19 @@
+{
+  "generatedAt": "2026-11-07",
+  "connections": 20,
+  "durationSec": 30.21,
+  "requests": 478,
+  "requestsPerSec": 15.94,
+  "ok2xx": 478,
+  "non2xx": 0,
+  "errors": 0,
+  "timeouts": 0,
+  "latencyMs": {
+    "mean": 1241.59,
+    "p50": 1062,
+    "p90": 2264,
+    "p97_5": 2747,
+    "p99": 2903,
+    "max": 3103
+  }
+}

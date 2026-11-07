@@ -9,6 +9,8 @@ const envSchema = z.object({
   // straight-line estimates and reports `meta.degraded`.
   OSRM_FOOT_URL: z.string().url().default("http://localhost:5001"),
   OSRM_CAR_URL: z.string().url().default("http://localhost:5002"),
+  // Anonymous POST /plans limit per IP and minute (raise it only for load tests).
+  PLANS_RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(30),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
   // Secrets (PLAN section 10). Generate real values with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),

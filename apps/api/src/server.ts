@@ -64,6 +64,7 @@ const app = await buildApp({
     holidays: () => sessionsRepo.holidays(),
   }),
   fines: createFinesService({ repo: createFinesRepo(db), protector }),
+  plansRateLimitPerMin: env.PLANS_RATE_LIMIT_PER_MIN,
   secureCookies: env.NODE_ENV === "production",
   logger: true,
 });

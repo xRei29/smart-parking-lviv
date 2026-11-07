@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" width="720" height="420" role="img" aria-labelledby="t d" font-family="system-ui, Segoe UI, sans-serif">
+<title id="t">Вартість залежно від кількості точок</title>
+<desc id="d">Середня сумарна вартість за алгоритмами для сценаріїв з 1–5 точками.</desc>
+<rect width="720" height="420" fill="#ffffff"/>
+<text x="360" y="28" text-anchor="middle" font-size="17" font-weight="700" fill="#111827">Вартість залежно від кількості точок</text>
+<line x1="72" x2="696" y1="356" y2="356" stroke="#e5e7eb"/>
+<text x="64" y="360" text-anchor="end" font-size="12" fill="#4b5563">0</text>
+<line x1="72" x2="696" y1="296" y2="296" stroke="#e5e7eb"/>
+<text x="64" y="300" text-anchor="end" font-size="12" fill="#4b5563">50</text>
+<line x1="72" x2="696" y1="236" y2="236" stroke="#e5e7eb"/>
+<text x="64" y="240" text-anchor="end" font-size="12" fill="#4b5563">100</text>
+<line x1="72" x2="696" y1="176" y2="176" stroke="#e5e7eb"/>
+<text x="64" y="180" text-anchor="end" font-size="12" fill="#4b5563">150</text>
+<line x1="72" x2="696" y1="116" y2="116" stroke="#e5e7eb"/>
+<text x="64" y="120" text-anchor="end" font-size="12" fill="#4b5563">200</text>
+<line x1="72" x2="696" y1="56" y2="56" stroke="#e5e7eb"/>
+<text x="64" y="60" text-anchor="end" font-size="12" fill="#4b5563">250</text>
+<text transform="rotate(-90 18 210)" x="18" y="210" text-anchor="middle" font-size="13" fill="#374151">грн</text>
+<line x1="72" x2="696" y1="356" y2="356" stroke="#374151"/>
+<polyline points="72,311.7511810406831 228,245.89893215715858 384,207.10177218764576 540,113.01020390540475 696,111.77899761410399" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+<circle cx="72" cy="311.7511810406831" r="4" fill="#2563eb"/>
+<circle cx="228" cy="245.89893215715858" r="4" fill="#2563eb"/>
+<circle cx="384" cy="207.10177218764576" r="4" fill="#2563eb"/>
+<circle cx="540" cy="113.01020390540475" r="4" fill="#2563eb"/>
+<circle cx="696" cy="111.77899761410399" r="4" fill="#2563eb"/>
+<polyline points="72,339.5790572607815 228,303.1020493062858 384,287.62287157709386 540,246.293825956041 696,240.1661064621862" fill="none" stroke="#d97706" stroke-width="2.5"/>
+<circle cx="72" cy="339.5790572607815" r="4" fill="#d97706"/>
+<circle cx="228" cy="303.1020493062858" r="4" fill="#d97706"/>
+<circle cx="384" cy="287.62287157709386" r="4" fill="#d97706"/>
+<circle cx="540" cy="246.293825956041" r="4" fill="#d97706"/>
+<circle cx="696" cy="240.1661064621862" r="4" fill="#d97706"/>
+<polyline points="72,344.00630453871065 228,291.479640637359 384,255.72023807142884 540,180.6376683684368 696,187.95135487782557" fill="none" stroke="#059669" stroke-width="2.5"/>
+<circle cx="72" cy="344.00630453871065" r="4" fill="#059669"/>
+<circle cx="228" cy="291.479640637359" r="4" fill="#059669"/>
+<circle cx="384" cy="255.72023807142884" r="4" fill="#059669"/>
+<circle cx="540" cy="180.6376683684368" r="4" fill="#059669"/>
+<circle cx="696" cy="187.95135487782557" r="4" fill="#059669"/>
+<polyline points="72,344.00630453871065 228,318.16187123190804 384,295.72874229137966 540,274.182812211827 696,267.45259643082727" fill="none" stroke="#7c3aed" stroke-width="2.5"/>
+<circle cx="72" cy="344.00630453871065" r="4" fill="#7c3aed"/>
+<circle cx="228" cy="318.16187123190804" r="4" fill="#7c3aed"/>
+<circle cx="384" cy="295.72874229137966" r="4" fill="#7c3aed"/>
+<circle cx="540" cy="274.182812211827" r="4" fill="#7c3aed"/>
+<circle cx="696" cy="267.45259643082727" r="4" fill="#7c3aed"/>
+<text x="72" y="376" text-anchor="middle" font-size="12" fill="#111827">1</text>
+<text x="228" y="376" text-anchor="middle" font-size="12" fill="#111827">2</text>
+<text x="384" y="376" text-anchor="middle" font-size="12" fill="#111827">3</text>
+<text x="540" y="376" text-anchor="middle" font-size="12" fill="#111827">4</text>
+<text x="696" y="376" text-anchor="middle" font-size="12" fill="#111827">5</text>
+<text x="384" y="406" text-anchor="middle" font-size="13" fill="#374151">кількість точок</text>
+<rect x="72" y="32" width="14" height="14" fill="#2563eb"/><text x="92" y="44" font-size="13" fill="#111827">B1</text>
+<rect x="242" y="32" width="14" height="14" fill="#d97706"/><text x="262" y="44" font-size="13" fill="#111827">B2</text>
+<rect x="412" y="32" width="14" height="14" fill="#059669"/><text x="432" y="44" font-size="13" fill="#111827">B3</text>
+<rect x="582" y="32" width="14" height="14" fill="#7c3aed"/><text x="602" y="44" font-size="13" fill="#111827">B4</text>
+</svg>

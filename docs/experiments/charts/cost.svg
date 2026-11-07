@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" width="720" height="420" role="img" aria-labelledby="t d" font-family="system-ui, Segoe UI, sans-serif">
+<title id="t">Середня сумарна вартість (v = 1.5 грн/хв)</title>
+<desc id="d">Середня сумарна вартість плану за єдиною функцією вартості для чотирьох алгоритмів, з 95% довірчим інтервалом.</desc>
+<rect width="720" height="420" fill="#ffffff"/>
+<text x="360" y="28" text-anchor="middle" font-size="17" font-weight="700" fill="#111827">Середня сумарна вартість (v = 1.5 грн/хв)</text>
+<line x1="72" x2="696" y1="356" y2="356" stroke="#e5e7eb"/>
+<text x="64" y="360" text-anchor="end" font-size="12" fill="#4b5563">0</text>
+<line x1="72" x2="696" y1="296" y2="296" stroke="#e5e7eb"/>
+<text x="64" y="300" text-anchor="end" font-size="12" fill="#4b5563">40</text>
+<line x1="72" x2="696" y1="236" y2="236" stroke="#e5e7eb"/>
+<text x="64" y="240" text-anchor="end" font-size="12" fill="#4b5563">80</text>
+<line x1="72" x2="696" y1="176" y2="176" stroke="#e5e7eb"/>
+<text x="64" y="180" text-anchor="end" font-size="12" fill="#4b5563">120</text>
+<line x1="72" x2="696" y1="116" y2="116" stroke="#e5e7eb"/>
+<text x="64" y="120" text-anchor="end" font-size="12" fill="#4b5563">160</text>
+<line x1="72" x2="696" y1="56" y2="56" stroke="#e5e7eb"/>
+<text x="64" y="60" text-anchor="end" font-size="12" fill="#4b5563">200</text>
+<text transform="rotate(-90 18 210)" x="18" y="210" text-anchor="middle" font-size="13" fill="#374151">грн</text>
+<line x1="72" x2="696" y1="356" y2="356" stroke="#374151"/>
+<rect x="103.2" y="200.68551187614514" width="93.6" height="155.31448812385486" fill="#2563eb"/>
+<line x1="150" x2="150" y1="179.39183406255594" y2="221.97918968973434" stroke="#111827" stroke-width="2"/>
+<line x1="144" x2="156" y1="179.39183406255594" y2="179.39183406255594" stroke="#111827" stroke-width="2"/>
+<line x1="144" x2="156" y1="221.97918968973434" y2="221.97918968973434" stroke="#111827" stroke-width="2"/>
+<text x="150" y="173.39183406255594" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">103.5</text>
+<rect x="259.2" y="285.1129532024673" width="93.6" height="70.88704679753272" fill="#d97706"/>
+<line x1="306" x2="306" y1="277.37551356308126" y2="292.85039284185325" stroke="#111827" stroke-width="2"/>
+<line x1="300" x2="312" y1="277.37551356308126" y2="277.37551356308126" stroke="#111827" stroke-width="2"/>
+<line x1="300" x2="312" y1="292.85039284185325" y2="292.85039284185325" stroke="#111827" stroke-width="2"/>
+<text x="306" y="271.37551356308126" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">47.3</text>
+<rect x="415.2" y="259.73125023957675" width="93.6" height="96.26874976042325" fill="#059669"/>
+<line x1="462" x2="462" y1="243.59735920051511" y2="275.86514127863836" stroke="#111827" stroke-width="2"/>
+<line x1="456" x2="468" y1="243.59735920051511" y2="243.59735920051511" stroke="#111827" stroke-width="2"/>
+<line x1="456" x2="468" y1="275.86514127863836" y2="275.86514127863836" stroke="#111827" stroke-width="2"/>
+<text x="462" y="237.59735920051511" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">64.2</text>
+<rect x="571.2" y="301.4706638255833" width="93.6" height="54.5293361744167" fill="#7c3aed"/>
+<line x1="618" x2="618" y1="296.3999335312401" y2="306.5413941199265" stroke="#111827" stroke-width="2"/>
+<line x1="612" x2="624" y1="296.3999335312401" y2="296.3999335312401" stroke="#111827" stroke-width="2"/>
+<line x1="612" x2="624" y1="306.5413941199265" y2="306.5413941199265" stroke="#111827" stroke-width="2"/>
+<text x="618" y="290.3999335312401" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">36.4</text>
+<text x="150" y="378" text-anchor="middle" font-size="13" fill="#111827">B1</text>
+<text x="306" y="378" text-anchor="middle" font-size="13" fill="#111827">B2</text>
+<text x="462" y="378" text-anchor="middle" font-size="13" fill="#111827">B3</text>
+<text x="618" y="378" text-anchor="middle" font-size="13" fill="#111827">B4</text>
+</svg>
