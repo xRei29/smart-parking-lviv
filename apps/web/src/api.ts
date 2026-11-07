@@ -88,3 +88,102 @@ export interface GeocodeResponse {
 
 export const fetchGeocode = (query: string): Promise<GeocodeResponse> =>
   getJson<GeocodeResponse>(`/api/geocode?q=${encodeURIComponent(query)}`);
+
+/** One stop of the planner request. */
+export interface PlanStopBody {
+  label: string;
+  lat: number;
+  lng: number;
+  dwellMin: number;
+}
+
+export interface PlanRequestBody {
+  stops: PlanStopBody[];
+  /** ISO time with an offset. */
+  arrivalAt: string;
+  preferences: { valuePerMin: number; maxWalkMin: number };
+}
+
+export interface PlanGroup {
+  /** Indices of the stops served from this parking. */
+  stopIdx: number[];
+  parking: {
+    siteId: number;
+    name: string;
+    address: string | null;
+    zone: string | null;
+    zoneName: string | null;
+    lat: number;
+    lng: number;
+    rateUahPerHour: number | null;
+  };
+  feeUah: number;
+  walkMin: number;
+  maxWalkMin: number;
+  /** 0..1, simulated (demo) */
+  occupancy: number;
+  stayMin: number;
+  costUah: number;
+  walkGeometry: { type: "LineString"; coordinates: [number, number][] } | null;
+  driveFromPreviousMin: number | null;
+  why: string[];
+}
+
+export type PlanLabel = "economy" | "balanced" | "closest";
+
+export interface Plan {
+  label: PlanLabel;
+  totalCostUah: number;
+  feeUah: number;
+  walkMinTotal: number;
+  driveMinTotal: number;
+  groups: PlanGroup[];
+}
+
+export interface PlanResponse {
+  plans: Plan[];
+  meta: {
+    candidates: number;
+    computedMs: number;
+    degraded: boolean;
+    reason?: "no_candidates" | "no_feasible_parking";
+  };
+}
+
+/** An error answer of our API ({ code, message, details }) or a network failure (status 0). */
+export class ApiRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    /** The parsed JSON body of the error answer, if there was one. */
+    readonly body: unknown = null,
+  ) {
+    super(message);
+  }
+}
+
+export async function postPlan(body: PlanRequestBody): Promise<PlanResponse> {
+  let response: Response;
+  try {
+    response = await fetch("/api/plans", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiRequestError(0, "network", "network error");
+  }
+  if (!response.ok) {
+    const error = (await response.json().catch(() => null)) as {
+      code?: string;
+      message?: string;
+    } | null;
+    throw new ApiRequestError(
+      response.status,
+      error?.code ?? "unknown",
+      error?.message ?? `HTTP ${response.status}`,
+    );
+  }
+  return (await response.json()) as PlanResponse;
+}

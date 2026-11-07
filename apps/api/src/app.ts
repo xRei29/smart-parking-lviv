@@ -1,10 +1,23 @@
 import cors from "@fastify/cors";
+import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerErrorHandlers } from "./errors.js";
+import { registerAuthRoutes } from "./modules/auth/routes.js";
+import type { AuthService } from "./modules/auth/service.js";
 import { registerGeocodeRoutes } from "./modules/geocode/routes.js";
 import type { GeocodeService } from "./modules/geocode/service.js";
 import { registerPlansRoutes } from "./modules/plans/routes.js";
 import type { PlansService } from "./modules/plans/service.js";
+import { registerFinesRoutes } from "./modules/fines/routes.js";
+import type { FinesService } from "./modules/fines/service.js";
+import { registerInspectorRoutes } from "./modules/inspector/routes.js";
+import type { InspectorService } from "./modules/inspector/service.js";
+import { registerPaymentsRoutes } from "./modules/payments/routes.js";
+import type { PaymentsService } from "./modules/payments/service.js";
+import { registerSessionsRoutes } from "./modules/sessions/routes.js";
+import type { SessionsService } from "./modules/sessions/service.js";
+import { registerVehiclesRoutes } from "./modules/vehicles/routes.js";
+import type { VehiclesService } from "./modules/vehicles/service.js";
 import { registerSitesRoutes } from "./modules/sites/routes.js";
 import type { SitesService } from "./modules/sites/service.js";
 
@@ -18,6 +31,20 @@ export interface AppDeps {
   geocode?: GeocodeService;
   /** Parking optimizer; omitted in tests that do not need it. */
   plans?: PlansService;
+  /** Plate check and fines for inspectors; needs `auth`. */
+  inspector?: InspectorService;
+  /** The driver's fines (paid through `payments`); needs `auth` and `payments`. */
+  fines?: FinesService;
+  /** Payments with idempotency; needs `auth`. */
+  payments?: PaymentsService;
+  /** Parking sessions and quotes; needs `auth`. */
+  sessions?: SessionsService;
+  /** Garage of the driver; needs `auth`. */
+  vehicles?: VehiclesService;
+  /** Sign-in, tokens and /me; omitted in tests that do not need it. */
+  auth?: AuthService;
+  /** Mark cookies Secure (production, HTTPS). */
+  secureCookies?: boolean;
   logger?: boolean;
 }
 
@@ -27,6 +54,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   registerErrorHandlers(app);
   await app.register(cors, { origin: deps.corsOrigins, credentials: true });
+  // Limits are switched on per route (`config.rateLimit`): /plans and /auth/*.
+  await app.register(rateLimit, { global: false });
 
   app.get("/health", async (_request, reply) => {
     try {
@@ -41,6 +70,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   if (deps.sites) registerSitesRoutes(app, deps.sites);
   if (deps.geocode) registerGeocodeRoutes(app, deps.geocode);
 
+  if (deps.auth) {
+    const guards = await registerAuthRoutes(app, deps.auth, {
+      secureCookies: deps.secureCookies ?? false,
+    });
+    if (deps.vehicles) registerVehiclesRoutes(app, deps.vehicles, guards);
+    if (deps.sessions) registerSessionsRoutes(app, deps.sessions, guards);
+    if (deps.payments) registerPaymentsRoutes(app, deps.payments, guards);
+    if (deps.inspector) registerInspectorRoutes(app, deps.inspector, guards);
+    if (deps.fines && deps.payments) {
+      registerFinesRoutes(app, deps.fines, deps.payments, guards);
+    }
+  }
   if (deps.plans) await registerPlansRoutes(app, deps.plans);
 
   return app;

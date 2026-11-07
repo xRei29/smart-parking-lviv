@@ -1,5 +1,7 @@
 import type { SiteFeature } from "../api";
 import { useTranslation } from "react-i18next";
+import { QuotePreview } from "../account/QuotePreview";
+import { StartSessionButton } from "../account/StartSessionButton";
 import {
   capacityNote,
   disabledSourceNote,
@@ -104,6 +106,13 @@ export function SiteDetails({ site, onClose }: Props) {
           <div className="text-xs font-normal text-ink-muted">{t("site.occupancyDemo")}</div>
         </Row>
       </dl>
+      {/* A parking session makes sense only where there is a tariff. */}
+      {p.zone !== null && (
+        <>
+          <QuotePreview siteId={p.id} />
+          <StartSessionButton siteId={p.id} />
+        </>
+      )}
     </section>
   );
 }

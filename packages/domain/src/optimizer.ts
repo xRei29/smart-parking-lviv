@@ -45,6 +45,10 @@ export interface OptimizerConfig {
   unknownOccupancy: number;
   /** Exponent of the search time: the search grows sharply near a full street. */
   searchExponent: number;
+  /** P_repark: extra minutes lost when the driver moves the car to the next parking. */
+  reparkMin: number;
+  /** Rough time between two groups, used only to guess a group's start before the plan is known. */
+  transferEstimateMin: number;
 }
 
 export const DEFAULT_OPTIMIZER_CONFIG: OptimizerConfig = {
@@ -52,6 +56,8 @@ export const DEFAULT_OPTIMIZER_CONFIG: OptimizerConfig = {
   stayFactor: 1.1,
   unknownOccupancy: 0.5,
   searchExponent: 4,
+  reparkMin: 8,
+  transferEstimateMin: 10,
 };
 
 export interface PlanningInput {
@@ -212,7 +218,7 @@ export function evaluateGroup(
   };
 }
 
-export interface SingleParkingResult {
+export interface RankedGroup {
   /** Best parking per site, cheapest first (at most `topK`). */
   ranked: Evaluation[];
   /** How many candidates were rejected, by reason. */
@@ -220,22 +226,19 @@ export interface SingleParkingResult {
   evaluated: number;
 }
 
-/**
- * Plan with ONE parking for all stops (PLAN.md §7.5 baseline B3 and the v1 optimizer):
- * evaluates every candidate and keeps the best candidate of each site.
- */
-export function planSingleParking(
+/** The best parkings for ONE group of stops: the best candidate of each site, cheapest first. */
+export function rankGroup(
   input: PlanningInput,
-  arrivalAt: Date,
+  group: readonly number[],
+  startsAt: Date,
   topK = 5,
   fee: FeeFn = memoizedFee(feeWithHolidays(input.holidays)).fee,
-): SingleParkingResult {
-  const group = input.stops.map((_, i) => i);
+): RankedGroup {
   const rejected: Record<Rejection, number> = { unreachable: 0, tooFar: 0, tooLong: 0 };
   const bestPerSite = new Map<number, Evaluation>();
 
   input.candidates.forEach((candidate, index) => {
-    const result = evaluateGroup(input, index, group, arrivalAt, fee);
+    const result = evaluateGroup(input, index, group, startsAt, fee);
     if (!result.ok) {
       rejected[result.reason]++;
       return;
@@ -250,8 +253,26 @@ export function planSingleParking(
   return { ranked, rejected, evaluated: input.candidates.length };
 }
 
+export type SingleParkingResult = RankedGroup;
+
+/** Plan with ONE parking for all stops (baseline B3). */
+export function planSingleParking(
+  input: PlanningInput,
+  arrivalAt: Date,
+  topK = 5,
+  fee?: FeeFn,
+): SingleParkingResult {
+  return rankGroup(
+    input,
+    input.stops.map((_, i) => i),
+    arrivalAt,
+    topK,
+    fee,
+  );
+}
+
 /** Cheapest first; ties go to the shorter walk, then to the lower candidate id (deterministic). */
-function compare(a: Evaluation, b: Evaluation, input: PlanningInput): number {
+export function compare(a: Evaluation, b: Evaluation, input: PlanningInput): number {
   return (
     a.costUah - b.costUah ||
     a.walkMin - b.walkMin ||

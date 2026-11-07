@@ -13,8 +13,10 @@ import {
   type MapEvent,
   type MapRef,
 } from "react-map-gl/maplibre";
-import { fetchSites, fetchZones, type SiteFeature, type SitesResponse } from "../api";
+import { fetchSites, fetchZones, type Plan, type SiteFeature, type SitesResponse } from "../api";
 import { useIsDesktop } from "../hooks/useIsDesktop";
+import { groupColor, routeCollection, type Bounds } from "../plan/routes";
+import type { PlannerStop } from "../plan/stops";
 import { requestBbox } from "./bbox";
 import {
   averageOccupancyColor,
@@ -23,7 +25,6 @@ import {
   dominantZoneColor,
   toPointCollection,
 } from "./cluster";
-import { destinationFromPoint, type Destination } from "./destination";
 import {
   CLICKABLE_LAYERS,
   colorExpression,
@@ -47,7 +48,7 @@ const START_VIEW = { longitude: 24.0315, latitude: 49.8419, zoom: 13 };
 const EMPTY: SitesResponse["features"] = [];
 /** Created once: a new import() on every render would restart the map. */
 const MAPLIBRE = import("maplibre-gl");
-const DESTINATION_COLOR = "#dc2626";
+const STOP_COLOR = "#dc2626";
 
 export interface MapStatus {
   loading: boolean;
@@ -65,32 +66,44 @@ export interface FocusRequest {
   seq: number;
 }
 
+/** Ask the map to show a box (a counter makes repeated requests for one box work). */
+export interface FitRequest {
+  bounds: Bounds;
+  seq: number;
+}
+
 interface Props {
   colorMode: ColorMode;
   selected: SiteFeature | null;
   onSelect: (site: SiteFeature | null) => void;
   onStatus: (status: MapStatus) => void;
-  destination: Destination | null;
-  /** True while the user is choosing the destination: a click on the map drops the pin. */
+  stops: PlannerStop[];
+  /** The plan whose parkings and walking routes are drawn; null = none. */
+  plan: Plan | null;
+  /** True while the user is adding a stop: a click on the map drops it. */
   picking: boolean;
-  onDestination: (destination: Destination) => void;
+  onPickPoint: (lat: number, lng: number) => void;
+  onStopMove: (id: number, lat: number, lng: number) => void;
   focus: FocusRequest | null;
+  fit: FitRequest | null;
 }
 
-/** The pin of the chosen destination (draggable). */
-function DestinationMarker({
-  destination,
+/** A numbered, draggable pin of a stop. */
+function StopMarker({
+  stop,
+  number,
   label,
   onMove,
 }: {
-  destination: Destination;
+  stop: PlannerStop;
+  number: number;
   label: string;
   onMove: (lat: number, lng: number) => void;
 }) {
   return (
     <Marker
-      longitude={destination.lng}
-      latitude={destination.lat}
+      longitude={stop.lng}
+      latitude={stop.lat}
       anchor="bottom"
       draggable
       onDragEnd={(event) => onMove(event.lngLat.lat, event.lngLat.lng)}
@@ -98,12 +111,40 @@ function DestinationMarker({
       <svg role="img" aria-label={label} width="34" height="44" viewBox="0 0 34 44">
         <path
           d="M17 1C8.7 1 2 7.5 2 15.6 2 26.5 17 43 17 43s15-16.5 15-27.4C32 7.5 25.3 1 17 1z"
-          fill={DESTINATION_COLOR}
+          fill={STOP_COLOR}
           stroke="#ffffff"
           strokeWidth="2.5"
         />
-        <circle cx="17" cy="15.5" r="5.5" fill="#ffffff" />
+        <text x="17" y="21" textAnchor="middle" fontSize="14" fontWeight="700" fill="#ffffff">
+          {number}
+        </text>
       </svg>
+    </Marker>
+  );
+}
+
+/** Where to park: a colored square with "P" (the color matches the route and the card). */
+function ParkingMarker({
+  color,
+  label,
+  lat,
+  lng,
+}: {
+  color: string;
+  label: string;
+  lat: number;
+  lng: number;
+}) {
+  return (
+    <Marker longitude={lng} latitude={lat} anchor="center">
+      <div
+        role="img"
+        aria-label={label}
+        style={{ backgroundColor: color }}
+        className="flex h-8 w-8 items-center justify-center rounded-lg border-2 border-white text-base font-bold text-white shadow-md"
+      >
+        P
+      </div>
     </Marker>
   );
 }
@@ -113,10 +154,13 @@ export function MapView({
   selected,
   onSelect,
   onStatus,
-  destination,
+  stops,
+  plan,
   picking,
-  onDestination,
+  onPickPoint,
+  onStopMove,
   focus,
+  fit,
 }: Props) {
   const { t } = useTranslation();
   const mapRef = useRef<MapRef>(null);
@@ -148,6 +192,7 @@ export function MapView({
 
   const features = sites.data?.features ?? EMPTY;
   const points = useMemo(() => toPointCollection(features), [features]);
+  const routes = useMemo(() => routeCollection(plan), [plan]);
   const zoneList = useMemo(() => zones.data ?? [], [zones.data]);
   const counters = useMemo(() => clusterProperties(zoneList.map((z) => z.code)), [zoneList]);
   const ringColor = useMemo(
@@ -180,6 +225,23 @@ export function MapView({
     }
   }, [focus]);
 
+  // Show the stops and the parkings of the chosen plan; leave room for the panel.
+  useEffect(() => {
+    if (!fit) return;
+    const { west, south, east, north } = fit.bounds;
+    const padding = isDesktop
+      ? { top: 60, bottom: 60, left: 420, right: 60 }
+      : { top: 70, bottom: Math.round(window.innerHeight * 0.5), left: 40, right: 40 };
+    mapRef.current?.fitBounds(
+      [
+        [west, south],
+        [east, north],
+      ],
+      { padding, maxZoom: 16, duration: 1000 },
+    );
+    // Only a new request moves the map, not a change of the layout.
+  }, [fit]);
+
   const zoomIntoCluster = useCallback(
     async (feature: MapGeoJSONFeature, map: MapLayerMouseEvent["target"]) => {
       const source = map.getSource("site-points") as
@@ -198,7 +260,7 @@ export function MapView({
   const handleClick = useCallback(
     (event: MapLayerMouseEvent) => {
       if (picking) {
-        onDestination(destinationFromPoint(event.lngLat.lat, event.lngLat.lng));
+        onPickPoint(event.lngLat.lat, event.lngLat.lng);
         return;
       }
       const hit = event.features?.[0];
@@ -210,7 +272,7 @@ export function MapView({
       // Use our typed copy of the feature (map features have flattened properties).
       onSelect(id === null ? null : (features.find((f) => f.properties.id === id) ?? null));
     },
-    [picking, features, onSelect, onDestination, zoomIntoCluster],
+    [picking, features, onSelect, onPickPoint, zoomIntoCluster],
   );
 
   if (style.isError) {
@@ -415,13 +477,41 @@ export function MapView({
         />
       </Source>
 
-      {destination && (
-        <DestinationMarker
-          destination={destination}
-          label={t("destination.pinLabel", { label: destination.label })}
-          onMove={(lat, lng) => onDestination(destinationFromPoint(lat, lng))}
+      {/* Walking routes of the chosen plan, one color per parking. */}
+      <Source id="plan-routes" type="geojson" data={routes}>
+        <Layer
+          id="plan-routes-casing"
+          type="line"
+          layout={{ "line-cap": "round", "line-join": "round" }}
+          paint={{ "line-color": "#ffffff", "line-width": 8 }}
         />
-      )}
+        <Layer
+          id="plan-routes-line"
+          type="line"
+          layout={{ "line-cap": "round", "line-join": "round" }}
+          paint={{ "line-color": ["get", "color"], "line-width": 5 }}
+        />
+      </Source>
+
+      {plan?.groups.map((group, index) => (
+        <ParkingMarker
+          key={`${group.parking.siteId}:${index}`}
+          color={groupColor(index)}
+          label={t("plan.parking", { n: index + 1, name: group.parking.name })}
+          lat={group.parking.lat}
+          lng={group.parking.lng}
+        />
+      ))}
+
+      {stops.map((stop, index) => (
+        <StopMarker
+          key={stop.id}
+          stop={stop}
+          number={index + 1}
+          label={t("planner.pinLabel", { n: index + 1, label: stop.label })}
+          onMove={(lat, lng) => onStopMove(stop.id, lat, lng)}
+        />
+      ))}
     </Map>
   );
 }

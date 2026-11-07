@@ -13,3 +13,6 @@ export * from "./dayType.js";
 export * from "./computeFee.js";
 export * from "./distance.js";
 export * from "./optimizer.js";
+export * from "./planner.js";
+export * from "./plate.js";
+export * from "./fines.js";

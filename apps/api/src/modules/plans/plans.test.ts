@@ -88,7 +88,6 @@ describe("POST /plans", () => {
     expect(group.walkGeometry.type).toBe("LineString");
     expect(json.plans[0].totalCostUah).toBe(group.costUah);
     expect(json.meta).toMatchObject({ candidates: 3, degraded: false });
-    expect(json.alternatives.length).toBeGreaterThan(0);
   });
 
   it("a higher value of time prefers a closer place", async () => {
@@ -99,12 +98,29 @@ describe("POST /plans", () => {
         url: "/plans",
         payload: body({ preferences: { valuePerMin, maxWalkMin: 12 } }),
       });
-      return res.json().plans[0].groups[0];
+      return res.json().plans.find((p: { label: string }) => p.label === "balanced").groups[0];
     };
     const patient = await pick(0.1);
     const busy = await pick(20);
     expect(busy.walkMin).toBeLessThanOrEqual(patient.walkMin);
     expect(patient.feeUah).toBeLessThanOrEqual(busy.feeUah);
+  });
+
+  it("splits distant stops into two parkings and explains the drive between them", async () => {
+    const far = [
+      { label: "Центр", lat: 49.8419, lng: 24.0315, dwellMin: 60 },
+      { label: "пр. Червоної Калини", lat: 49.7939, lng: 24.0583, dwellMin: 60 },
+    ];
+    const near = [row(1, 49.8425, 24.029, false), row(2, 49.7945, 24.058, false)];
+    const app = await appWith(fakeRepo(near));
+    const res = await app.inject({ method: "POST", url: "/plans", payload: body({ stops: far }) });
+    expect(res.statusCode).toBe(200);
+    const plan = res.json().plans[0];
+    expect(plan.groups.map((g: { stopIdx: number[] }) => g.stopIdx)).toEqual([[0], [1]]);
+    expect(plan.groups[0].driveFromPreviousMin).toBeNull();
+    expect(plan.groups[1].driveFromPreviousMin).toBeGreaterThan(0);
+    expect(plan.groups[1].why[0]).toMatch(/Переїзд/);
+    expect(plan.driveMinTotal).toBe(plan.groups[1].driveFromPreviousMin);
   });
 
   it("reports degraded when OSRM fails but still answers", async () => {

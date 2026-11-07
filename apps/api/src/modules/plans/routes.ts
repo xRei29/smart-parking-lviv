@@ -1,4 +1,3 @@
-import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ApiError } from "../../errors.js";
@@ -33,8 +32,6 @@ export async function registerPlansRoutes(
   service: PlansService,
   now: () => Date = () => new Date(),
 ): Promise<void> {
-  await app.register(rateLimit, { global: false });
-
   app.post("/plans", { config: { rateLimit: PLANS_RATE_LIMIT } }, async (request) => {
     const body = bodySchema.parse(request.body);
     const outside = body.stops.findIndex(

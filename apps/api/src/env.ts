@@ -10,6 +10,15 @@ const envSchema = z.object({
   OSRM_FOOT_URL: z.string().url().default("http://localhost:5001"),
   OSRM_CAR_URL: z.string().url().default("http://localhost:5002"),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  // Secrets (PLAN section 10). Generate real values with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
+  // AES-256-GCM key for personal data: 32 bytes as 64 hex characters.
+  ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "ENCRYPTION_KEY must be 64 hex characters"),
+  // HMAC key for plate hashes.
+  SERVER_SECRET: z.string().min(32, "SERVER_SECRET must be at least 32 characters"),
+  // Passwords of the demo inspector and admin; without them those demo accounts are not created.
+  DEMO_INSPECTOR_PASSWORD: z.string().min(8).optional(),
+  DEMO_ADMIN_PASSWORD: z.string().min(8).optional(),
   // Comma-separated list of allowed origins.
   CORS_ORIGINS: z
     .string()
@@ -22,11 +31,24 @@ const envSchema = z.object({
     ),
 });
 
+/** A value copied from .env.example must never reach production. */
+const isPlaceholder = (value: string): boolean =>
+  value.startsWith("change-me") || /^0+$/.test(value);
+
+const checkedSchema = envSchema.superRefine((env, ctx) => {
+  if (env.NODE_ENV !== "production") return;
+  for (const key of ["JWT_SECRET", "ENCRYPTION_KEY", "SERVER_SECRET"] as const) {
+    if (isPlaceholder(env[key])) {
+      ctx.addIssue({ code: "custom", path: [key], message: `${key} is a placeholder` });
+    }
+  }
+});
+
 export type Env = z.infer<typeof envSchema>;
 
 /** Validates raw environment variables once, at startup; fails fast with a clear message. */
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const result = envSchema.safeParse(source);
+  const result = checkedSchema.safeParse(source);
   if (!result.success) {
     const problems = result.error.issues
       .map((issue) => `${issue.path.join(".")}: ${issue.message}`)

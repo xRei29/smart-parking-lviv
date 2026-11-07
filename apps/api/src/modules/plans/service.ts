@@ -1,7 +1,11 @@
 import {
   feeWithHolidays,
   memoizedFee,
-  planSingleParking,
+  choosePlans,
+  collectCandidateIndices,
+  rankAllGroups,
+  VALUE_PRESETS,
+  type DriveFn,
   type Candidate,
   type LatLng,
   type Evaluation,
@@ -46,6 +50,8 @@ export interface GroupPlan {
   stayMin: number;
   costUah: number;
   walkGeometry: RouteLine | null;
+  /** Driving minutes from the previous group parking; null for the first group. */
+  driveFromPreviousMin: number | null;
   why: string[];
 }
 
@@ -60,8 +66,6 @@ export interface Plan {
 
 export interface PlanResponse {
   plans: Plan[];
-  /** Other good single parkings (ranks 2..K), without route geometry. */
-  alternatives: GroupPlan[];
   meta: {
     candidates: number;
     computedMs: number;
@@ -150,6 +154,7 @@ export function createPlansService(deps: PlansServiceDeps): PlansService {
     rows: CandidateRow[],
     request: PlanRequest,
     geometry: RouteLine | null,
+    driveFromPreviousMin: number | null,
   ): GroupPlan {
     const row = rows[evaluation.candidateIndex]!;
     return {
@@ -171,73 +176,98 @@ export function createPlansService(deps: PlansServiceDeps): PlansService {
       stayMin: Math.round(evaluation.stayMin),
       costUah: round2(evaluation.costUah),
       walkGeometry: geometry,
-      why: explain(evaluation, row, request.stops, request.valuePerMin),
+      driveFromPreviousMin: driveFromPreviousMin === null ? null : round1(driveFromPreviousMin),
+      why: [
+        ...(driveFromPreviousMin === null
+          ? []
+          : [
+              `Переїзд із попередньої парковки ≈ ${Math.max(1, Math.round(driveFromPreviousMin))} хв авто.`,
+            ]),
+        ...explain(evaluation, row, request.stops, request.valuePerMin),
+      ],
     };
   }
 
   async function compute(request: PlanRequest): Promise<PlanResponse> {
-    {
-      const started = now();
-      const distance = deps.createDistance();
-      const finish = (
-        plans: Plan[],
-        alternatives: GroupPlan[],
-        candidates: number,
-        reason?: PlanResponse["meta"]["reason"],
-      ): PlanResponse => ({
-        plans,
-        alternatives,
-        meta: {
-          candidates,
-          computedMs: now() - started,
-          degraded: distance.degraded,
-          ...(reason ? { reason } : {}),
-        },
-      });
+    const started = now();
+    const distance = deps.createDistance();
+    const finish = (
+      plans: Plan[],
+      candidates: number,
+      reason?: PlanResponse["meta"]["reason"],
+    ): PlanResponse => ({
+      plans,
+      meta: {
+        candidates,
+        computedMs: now() - started,
+        degraded: distance.degraded,
+        ...(reason ? { reason } : {}),
+      },
+    });
 
-      const rows = await deps.repo.candidatesNear(
-        request.stops,
-        CANDIDATE_RADIUS_M,
-        MAX_CANDIDATES,
-      );
-      if (rows.length === 0) return finish([], [], 0, "no_candidates");
+    const rows = await deps.repo.candidatesNear(request.stops, CANDIDATE_RADIUS_M, MAX_CANDIDATES);
+    if (rows.length === 0) return finish([], 0, "no_candidates");
 
-      const holidays = new Set(await deps.repo.holidays());
-      const [walkToStops, walkBetweenStops] = await Promise.all([
-        distance.walkMatrix(rows, request.stops),
-        distance.walkMatrix(request.stops, request.stops),
-      ]);
+    const holidays = new Set(await deps.repo.holidays());
+    const [walkToStops, walkBetweenStops] = await Promise.all([
+      distance.walkMatrix(rows, request.stops),
+      distance.walkMatrix(request.stops, request.stops),
+    ]);
 
-      const input: PlanningInput = {
-        stops: request.stops,
-        candidates: rows.map(toOptimizerCandidate),
-        walkToStops,
-        walkBetweenStops,
-        valuePerMin: request.valuePerMin,
-        maxWalkMin: request.maxWalkMin,
-        holidays,
-      };
-      const fee = memoizedFee(feeWithHolidays(holidays)).fee;
-      const result = planSingleParking(input, request.arrivalAt, TOP_K, fee);
-      const best = result.ranked[0];
-      if (!best) return finish([], [], rows.length, "no_feasible_parking");
+    const input: PlanningInput = {
+      stops: request.stops,
+      candidates: rows.map(toOptimizerCandidate),
+      walkToStops,
+      walkBetweenStops,
+      valuePerMin: request.valuePerMin,
+      maxWalkMin: request.maxWalkMin,
+      holidays,
+    };
+    const fee = memoizedFee(feeWithHolidays(holidays)).fee;
 
-      const bestRow = rows[best.candidateIndex]!;
-      const walkPath: LatLng[] = [bestRow, ...best.group.map((i) => request.stops[i]!), bestRow];
-      const geometry = await distance.walkRoute(walkPath).catch(() => null);
+    // Plans for the three presets of "my minute" and for the user's own value.
+    const values = [...new Set([...VALUE_PRESETS, request.valuePerMin])].sort((a, b) => a - b);
+    const rankings = values.map((value) =>
+      rankAllGroups({ ...input, valuePerMin: value }, request.arrivalAt, TOP_K, fee),
+    );
 
-      const main = groupPlan(best, rows, request, geometry);
-      const plan: Plan = {
-        label: "balanced",
-        totalCostUah: main.costUah,
-        feeUah: main.feeUah,
-        walkMinTotal: main.walkMin,
-        driveMinTotal: 0,
-        groups: [main],
-      };
-      const alternatives = result.ranked.slice(1).map((e) => groupPlan(e, rows, request, null));
-      return finish([plan], alternatives, rows.length);
-    }
+    // Driving times are needed only between the parkings that made it into some ranking.
+    const used = collectCandidateIndices(rankings);
+    if (used.length === 0) return finish([], rows.length, "no_feasible_parking");
+    const position = new Map(used.map((candidate, i) => [candidate, i]));
+    const driveMatrix =
+      used.length > 1
+        ? await distance.driveMatrix(
+            used.map((i) => rows[i]!),
+            used.map((i) => rows[i]!),
+          )
+        : [[0]];
+    const drive: DriveFn = (from, to) => driveMatrix[position.get(from)!]![position.get(to)!]!;
+
+    const chosen = choosePlans(input, values, rankings, request.arrivalAt, drive, fee);
+    if (chosen.length === 0) return finish([], rows.length, "no_feasible_parking");
+
+    const plans = await Promise.all(
+      chosen.map(async ({ label, plan }): Promise<Plan> => {
+        const groups = await Promise.all(
+          plan.groups.map(async (evaluation, index) => {
+            const row = rows[evaluation.candidateIndex]!;
+            const path: LatLng[] = [row, ...evaluation.group.map((i) => request.stops[i]!), row];
+            const geometry = await distance.walkRoute(path).catch(() => null);
+            return groupPlan(evaluation, rows, request, geometry, plan.driveMin[index - 1] ?? null);
+          }),
+        );
+        return {
+          label,
+          totalCostUah: round2(plan.totalCostUah),
+          feeUah: round2(plan.feeUah),
+          walkMinTotal: round1(plan.walkMinTotal),
+          driveMinTotal: round1(plan.driveMinTotal),
+          groups,
+        };
+      }),
+    );
+    return finish(plans, rows.length);
   }
 
   return {
