@@ -11,3 +11,5 @@ export * from "./siteCapacity.js";
 export * from "./occupancy.js";
 export * from "./dayType.js";
 export * from "./computeFee.js";
+export * from "./distance.js";
+export * from "./optimizer.js";

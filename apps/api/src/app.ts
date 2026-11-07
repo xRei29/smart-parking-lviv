@@ -3,6 +3,8 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { registerErrorHandlers } from "./errors.js";
 import { registerGeocodeRoutes } from "./modules/geocode/routes.js";
 import type { GeocodeService } from "./modules/geocode/service.js";
+import { registerPlansRoutes } from "./modules/plans/routes.js";
+import type { PlansService } from "./modules/plans/service.js";
 import { registerSitesRoutes } from "./modules/sites/routes.js";
 import type { SitesService } from "./modules/sites/service.js";
 
@@ -14,6 +16,8 @@ export interface AppDeps {
   sites?: SitesService;
   /** Address search; omitted in tests that do not need it. */
   geocode?: GeocodeService;
+  /** Parking optimizer; omitted in tests that do not need it. */
+  plans?: PlansService;
   logger?: boolean;
 }
 
@@ -36,6 +40,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   if (deps.sites) registerSitesRoutes(app, deps.sites);
   if (deps.geocode) registerGeocodeRoutes(app, deps.geocode);
+
+  if (deps.plans) await registerPlansRoutes(app, deps.plans);
 
   return app;
 }

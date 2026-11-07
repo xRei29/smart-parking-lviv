@@ -5,6 +5,10 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().int().positive().default(3000),
   // Address search provider (Photon). The public instance is free; self-host for heavy use.
   PHOTON_URL: z.string().url().default("https://photon.komoot.io"),
+  // OSRM routing servers (docker compose --profile osrm). If they are down, the planner falls back to
+  // straight-line estimates and reports `meta.degraded`.
+  OSRM_FOOT_URL: z.string().url().default("http://localhost:5001"),
+  OSRM_CAR_URL: z.string().url().default("http://localhost:5002"),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
   // Comma-separated list of allowed origins.
   CORS_ORIGINS: z

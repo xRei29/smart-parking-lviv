@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.4.1",
+    "@fastify/rate-limit": "^11.2.2",
     "@smart-parking/domain": "workspace:*",
     "fastify": "^5.12.8",
     "kysely": "^0.29.8",
