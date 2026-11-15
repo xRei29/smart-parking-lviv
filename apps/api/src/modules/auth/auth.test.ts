@@ -4,6 +4,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import { DataProtector } from "../../security/crypto.js";
 import { createGuards } from "./guard.js";
+import { currentCode, verifyTotp } from "./totp.js";
+import { createTwoFactorService } from "./twoFactor.js";
 import type { AuthRepo, Role, UserRow } from "./repo.js";
 import { ACCESS_TTL_SEC, createAuthService } from "./service.js";
 import { seedDemoUsers } from "./seedUsers.js";
@@ -14,6 +16,8 @@ const JWT_SECRET = "j".repeat(32);
 /** In-memory repository: the same rules as the SQL (one-time refresh tokens, expiry). */
 function memoryRepo(users: UserRow[]) {
   const tokens = new Map<string, { userId: number; expiresAt: Date; revoked: boolean }>();
+  const twoFactor = new Map<number, { secretEnc: string | null; enabled: boolean }>();
+  const recovery = new Map<number, Set<string>>();
   const repo: AuthRepo = {
     findUserByLogin: async (login) => users.find((u) => u.login === login) ?? null,
     findUserById: async (id) => users.find((u) => u.id === id) ?? null,
@@ -29,6 +33,16 @@ function memoryRepo(users: UserRow[]) {
     revokeRefreshToken: async (tokenHash) => {
       const token = tokens.get(tokenHash);
       if (token) token.revoked = true;
+    },
+    getTwoFactor: async (userId) => twoFactor.get(userId) ?? { secretEnc: null, enabled: false },
+    setTwoFactor: async (userId, state) => void twoFactor.set(userId, state),
+    replaceRecoveryCodes: async (userId, hashes) => void recovery.set(userId, new Set(hashes)),
+    consumeRecoveryCode: async (userId, hash) => recovery.get(userId)?.delete(hash) ?? false,
+    createUser: async (user) => {
+      if (users.some((u) => u.login === user.login)) return null;
+      const row = { id: users.length + 1, ...user };
+      users.push(row);
+      return row;
     },
     upsertUser: async (user) => {
       const row = {
@@ -289,5 +303,247 @@ describe("seedDemoUsers", () => {
     const { repo } = memoryRepo(list);
     await seedDemoUsers(repo, protector, {}); // no inspector password: the account is untouched
     expect(list.find((u) => u.login === "inspector")!.passwordHash).toBe(inspectorHash);
+  });
+});
+
+describe("registration and password sign-in", () => {
+  const register = (app: Awaited<ReturnType<typeof setup>>["app"], payload: object) =>
+    app.inject({ method: "POST", url: "/auth/register", payload });
+  const passwordLogin = (app: Awaited<ReturnType<typeof setup>>["app"], payload: object) =>
+    app.inject({ method: "POST", url: "/auth/login", payload });
+  const good = { email: "Olena@Example.com", name: "Олена Коваль", password: "long-enough-1" };
+
+  it("creates a driver, signs them in and stores only a hash of the password", async () => {
+    const list = users();
+    const { repo } = memoryRepo(list);
+    const service = createAuthService({ repo, protector, jwtSecret: JWT_SECRET });
+    const app = await buildApp({ corsOrigins: [], checkDb: async () => undefined, auth: service });
+
+    const res = await register(app, good);
+    expect(res.statusCode).toBe(201);
+    expect(res.json().user).toMatchObject({ role: "driver", name: "Олена Коваль" });
+    expect(res.json().accessToken).toBeTruthy();
+    const row = list.find((u) => u.login === "olena@example.com")!; // e-mail is normalized
+    expect(row.role).toBe("driver");
+    expect(row.passwordHash).toMatch(/^\$argon2/);
+    expect(row.nameEnc).not.toContain("Олена");
+
+    // the same e-mail (any letter case) cannot be used twice
+    const again = await register(app, { ...good, email: "olena@example.com" });
+    expect(again.statusCode).toBe(409);
+    expect(again.json().code).toBe("email_taken");
+  });
+
+  it("validates the input", async () => {
+    const { app } = await setup();
+    expect((await register(app, { ...good, email: "not-an-email" })).statusCode).toBe(400);
+    expect((await register(app, { ...good, password: "short" })).statusCode).toBe(400);
+    expect((await register(app, { ...good, name: "О" })).statusCode).toBe(400);
+  });
+
+  it("signs in with e-mail and password, and a wrong password is refused", async () => {
+    const { app } = await setup();
+    await register(app, good);
+    const ok = await passwordLogin(app, { login: "OLENA@example.com", password: good.password });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().user.role).toBe("driver");
+    const wrong = await passwordLogin(app, { login: good.email, password: "wrong-password" });
+    expect(wrong.statusCode).toBe(401);
+    expect(wrong.json().code).toBe("invalid_credentials");
+    const unknown = await passwordLogin(app, {
+      login: "nobody@example.com",
+      password: "whatever1",
+    });
+    expect(unknown.statusCode).toBe(401);
+  });
+
+  it("never lets the passwordless demo driver in through the password sign-in", async () => {
+    const { app } = await setup();
+    const res = await passwordLogin(app, { login: "driver", password: "anything" });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("limits registrations per minute", async () => {
+    const { app } = await setup();
+    let last = 0;
+    for (let i = 0; i < 8; i++) {
+      last = (await register(app, { ...good, email: `user${i}@example.com` })).statusCode;
+    }
+    expect(last).toBe(429);
+  });
+});
+
+describe("two-factor sign-in of the staff", () => {
+  // The inspector password is "inspector-pass-1"; 2FA is switched on through the service.
+  async function twoFactorSetup() {
+    const clock = { now: new Date("2026-11-09T10:00:00Z") };
+    const { repo } = memoryRepo(users());
+    const service = createAuthService({
+      repo,
+      protector,
+      jwtSecret: JWT_SECRET,
+      now: () => clock.now,
+    });
+    const twoFactor = createTwoFactorService({ repo, protector, now: () => clock.now });
+    const app = await buildApp({
+      corsOrigins: [],
+      checkDb: async () => undefined,
+      auth: service,
+      twoFactor,
+    });
+    const login = () =>
+      app.inject({
+        method: "POST",
+        url: "/auth/demo-login",
+        payload: { role: "inspector", password: "inspector-pass-1" },
+      });
+    // sign in without 2FA first, then switch it on
+    const first = (await login()).json();
+    const headers = { authorization: `Bearer ${first.accessToken}` };
+    const setup = (await app.inject({ method: "POST", url: "/auth/2fa/setup", headers })).json();
+    const enable = (code: string) =>
+      app.inject({ method: "POST", url: "/auth/2fa/enable", headers, payload: { code } });
+    return { app, clock, login, headers, setup, enable };
+  }
+
+  it("matches the test vector of RFC 6238 (so any authenticator app agrees with us)", () => {
+    // the RFC secret is the ASCII text "12345678901234567890"; at 59 s the 6-digit code is 287082
+    const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    expect(currentCode(secret, new Date(59_000))).toBe("287082");
+    expect(verifyTotp(secret, "287082", new Date(59_000))).toBe(true);
+    expect(verifyTotp(secret, "287082", new Date(59_000 + 30_000))).toBe(true); // one step later
+    expect(verifyTotp(secret, "287082", new Date(59_000 + 120_000))).toBe(false);
+    expect(verifyTotp(secret, "12345", new Date(59_000))).toBe(false);
+  });
+
+  it("sets up with a secret and a QR link, and switches on only with a right code", async () => {
+    const { clock, setup, enable } = await twoFactorSetup();
+    expect(setup.secret).toMatch(/^[A-Z2-7]{32}$/);
+    expect(setup.otpauthUrl).toMatch(/^otpauth:\/\/totp\//);
+    expect((await enable("000000")).statusCode).toBe(400);
+    const ok = await enable(currentCode(setup.secret, clock.now));
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().recoveryCodes).toHaveLength(8);
+  });
+
+  it("asks for a code after the password, and a session comes only with the code", async () => {
+    const { clock, login, setup, enable } = await twoFactorSetup();
+    await enable(currentCode(setup.secret, clock.now));
+
+    const step1 = (await login()).json();
+    expect(step1.requires2fa).toBe(true);
+    expect(step1.accessToken).toBeUndefined();
+    expect(step1.challengeToken).toBeTruthy();
+  });
+
+  it("the challenge token is not a session", async () => {
+    const { app, clock, login, setup, enable } = await twoFactorSetup();
+    await enable(currentCode(setup.secret, clock.now));
+    const step1 = (await login()).json();
+    const res = await app.inject({
+      method: "GET",
+      url: "/me",
+      headers: { authorization: `Bearer ${step1.challengeToken}` },
+    });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("finishes the sign-in with the code from the app, and refuses a wrong code", async () => {
+    const { app, clock, login, setup, enable } = await twoFactorSetup();
+    await enable(currentCode(setup.secret, clock.now));
+    const { challengeToken } = (await login()).json();
+    const verify = (code: string) =>
+      app.inject({ method: "POST", url: "/auth/2fa/verify", payload: { challengeToken, code } });
+
+    const wrong = await verify("123456");
+    expect(wrong.statusCode).toBe(401);
+    expect(wrong.json().code).toBe("invalid_code");
+
+    const right = await verify(currentCode(setup.secret, clock.now));
+    expect(right.statusCode).toBe(200);
+    expect(right.json().user).toMatchObject({ role: "inspector" });
+    expect(right.json().accessToken).toBeTruthy();
+  });
+
+  it("the challenge expires after 5 minutes", async () => {
+    const { app, clock, login, setup, enable } = await twoFactorSetup();
+    await enable(currentCode(setup.secret, clock.now));
+    const { challengeToken } = (await login()).json();
+    clock.now = new Date(clock.now.getTime() + 6 * 60_000);
+    const res = await app.inject({
+      method: "POST",
+      url: "/auth/2fa/verify",
+      payload: { challengeToken, code: currentCode(setup.secret, clock.now) },
+    });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().code).toBe("challenge_expired");
+  });
+
+  it("a recovery code works once", async () => {
+    const { app, clock, login, setup, enable } = await twoFactorSetup();
+    const recovery: string[] = (await enable(currentCode(setup.secret, clock.now))).json()
+      .recoveryCodes;
+    const useCode = async (code: string) => {
+      const { challengeToken } = (await login()).json();
+      return app.inject({
+        method: "POST",
+        url: "/auth/2fa/verify",
+        payload: { challengeToken, code },
+      });
+    };
+    expect((await useCode(recovery[0]!)).statusCode).toBe(200);
+    expect((await useCode(recovery[0]!)).statusCode).toBe(401); // used already
+    expect((await useCode(recovery[1]!.toUpperCase())).statusCode).toBe(200); // case does not matter
+  });
+
+  it("switches off with a valid code, and then the password alone is enough", async () => {
+    const { app, clock, login, headers, setup, enable } = await twoFactorSetup();
+    await enable(currentCode(setup.secret, clock.now));
+    const off = await app.inject({
+      method: "POST",
+      url: "/auth/2fa/disable",
+      headers,
+      payload: { code: "000000" },
+    });
+    expect(off.statusCode).toBe(400);
+    const ok = await app.inject({
+      method: "POST",
+      url: "/auth/2fa/disable",
+      headers,
+      payload: { code: currentCode(setup.secret, clock.now) },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect((await login()).json().accessToken).toBeTruthy();
+  });
+
+  it("the secret is stored encrypted, never as plain text", async () => {
+    const clock = { now: new Date("2026-11-09T10:00:00Z") };
+    const { repo } = memoryRepo(users());
+    const twoFactor = createTwoFactorService({ repo, protector, now: () => clock.now });
+    const { secret } = await twoFactor.start(2, "Інспектор");
+    const state = await repo.getTwoFactor(2);
+    expect(state.secretEnc).toBeTruthy();
+    expect(state.secretEnc).not.toContain(secret);
+    expect(protector.decrypt(state.secretEnc!)).toBe(secret);
+  });
+
+  it("is only for the staff: a driver cannot use the settings", async () => {
+    const { repo } = memoryRepo(users());
+    const service = createAuthService({ repo, protector, jwtSecret: JWT_SECRET });
+    const app = await buildApp({
+      corsOrigins: [],
+      checkDb: async () => undefined,
+      auth: service,
+      twoFactor: createTwoFactorService({ repo, protector }),
+    });
+    const driver = (
+      await app.inject({ method: "POST", url: "/auth/demo-login", payload: { role: "driver" } })
+    ).json();
+    const res = await app.inject({
+      method: "GET",
+      url: "/auth/2fa",
+      headers: { authorization: `Bearer ${driver.accessToken}` },
+    });
+    expect(res.statusCode).toBe(403);
   });
 });

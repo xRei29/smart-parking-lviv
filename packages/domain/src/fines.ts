@@ -9,6 +9,13 @@ export interface FineConfig {
   discountDays: number;
   /** The fine must be paid within this many days. */
   dueDays: number;
+  /**
+   * Amounts by the number of earlier fines of the same car inside the counting window:
+   * index 0 = no earlier fines, 1 = one earlier fine, and so on. The last value is the ceiling.
+   */
+  escalationUah: number[];
+  /** Only fines issued during this many months count as "earlier". */
+  escalationMonths: number;
 }
 
 export const DEFAULT_FINE_CONFIG: FineConfig = {
@@ -16,7 +23,27 @@ export const DEFAULT_FINE_CONFIG: FineConfig = {
   discountPercent: 50,
   discountDays: 10,
   dueDays: 30,
+  // 1st and 2nd fine: 400, 3rd: 600, 4th: 800, the 5th and every next one: 1000.
+  escalationUah: [400, 400, 600, 800, 1000],
+  escalationMonths: 12,
 };
+
+/** The amount of a new fine for a car that already has `priorFines` fines in the window. */
+export function fineBaseAmount(
+  priorFines: number,
+  config: FineConfig = DEFAULT_FINE_CONFIG,
+): number {
+  const steps = config.escalationUah;
+  const index = Math.min(Math.max(0, Math.floor(priorFines)), steps.length - 1);
+  return steps[index] ?? config.baseAmountUah;
+}
+
+/** The start of the counting window for a fine issued at `at`. */
+export function escalationWindowStart(at: Date, config: FineConfig = DEFAULT_FINE_CONFIG): Date {
+  const start = new Date(at.getTime());
+  start.setUTCMonth(start.getUTCMonth() - config.escalationMonths);
+  return start;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

@@ -24,7 +24,7 @@
 Веб-сервіс (потім Android та iOS на тій самій кодовій базі), у якому:
 
 - **Водій** задає кілька точок призначення з часом перебування в кожній, а система пропонує оптимальне паркомісце або кілька місць (якщо точки задалеко одна від одної) за критерієм «ціна + відстань до пішої доступності + складність знайти місце».
-- Водій запускає, зупиняє та оплачує паркувальну сесію з урахуванням тарифу та безкоштовного нічного інтервалу.
+- Водій обирає, скільки часу йому потрібно, оплачує його наперед (з урахуванням тарифу та безкоштовного нічного інтервалу), за потреби подовжує або завершує паркування раніше.
 - **Інспектор** вводить номер авто та миттєво бачить: оплачено / не оплачено.
 - **Адміністратор міста** налаштовує тарифи та свята.
 
@@ -43,7 +43,7 @@
 1. Карта Львова із зонами паркування («сині лінії»), колір за завантаженістю.
 2. **Планувальник паркування (ядро)** — розділ 7.
 3. Рушій тарифів (платний час 08:00–20:00 за замовчуванням, нічний безкоштовний інтервал, свята) — розділ 6.
-4. Демо-вхід, авто користувача, паркувальні сесії (старт, зупинка, розрахунок вартості).
+4. Демо-вхід, авто користувача, передоплачені паркувальні сесії (вибір часу, оплата, подовження, завершення раніше).
 5. Оплата через симульований платіжний шлюз з ідемпотентністю.
 6. Сторінка інспектора: перевірка номера, мінімальна постанова про штраф.
 7. Адмін-сторінка: тарифи та свята.
@@ -124,8 +124,9 @@ smart-parking/
 | `zone_exclusions` | id, site_id, geom (заборонені відрізки: виїзди, переходи), reason — лише для вуличних OSM-майданчиків |
 | `parking_candidates` | id, site_id, geom Point, seq, capacity_share (GIST-індекс по geom) |
 | `occupancy_profiles` | site_id, day_type (`weekday`/`saturday`/`sunday_holiday`), hour 0..23, occupancy 0..1 (**змодельовані демо-дані**) |
-| `parking_sessions` | id, user_id, vehicle_id, site_id, started_at, stopped_at, status (`ACTIVE`/`COMPLETED`), fee_uah |
-| `payments` | id, user_id, target_type (`session`/`fine`), target_id, amount_uah, status, idempotency_key, provider_ref; UNIQUE(user_id, idempotency_key) |
+| `parking_orders` | id, user_id, vehicle_id, site_id, session_id, duration_min, amount_uah (фіксує сервер), status (`PENDING`/`PAID`/`CANCELLED`), expires_at, applied_at |
+| `parking_sessions` | id, user_id, vehicle_id, site_id, started_at, stopped_at, status (`ACTIVE`/`COMPLETED`), paid_until, fee_uah (сума оплат) |
+| `payments` | id, user_id, target_type (`order`/`fine`; `session` — старий тип), target_id, amount_uah, status, idempotency_key, provider_ref; UNIQUE(user_id, idempotency_key) |
 | `fines` | id, vehicle_id, inspector_id, site_id, issued_at, due_at, amount_uah, status |
 | `plan_requests` | id, request jsonb, result jsonb, computed_ms |
 
@@ -243,7 +244,8 @@ interface DistanceProvider {
 | Карта | `GET /zones` (GeoJSON із поточною завантаженістю), `GET /zones/:id`, `GET /geocode?q=` | водій |
 | Оптимізатор | `POST /plans` | водій; анонімно з лімітом |
 | Авто | `GET /vehicles`, `POST /vehicles` | водій |
-| Сесії | `POST /sessions`, `POST /sessions/:id/stop`, `GET /sessions/active`, `GET /sessions/quote` | водій |
+| Замовлення | `POST /orders` (нова сесія), `POST /sessions/:id/extend` (подовження), `GET /orders/:id` | водій |
+| Сесії | `POST /sessions/:id/stop`, `GET /sessions/active`, `GET /sessions/history`, `GET /sessions/quote` | водій |
 | Платежі | `POST /payments` (заголовок `X-Idempotency-Key`) | водій |
 | Інспектор | `GET /inspector/check?plate=`, `POST /inspector/fines` | інспектор |
 | Штрафи | `GET /fines/my`, `POST /fines/:id/pay` | водій |
@@ -274,7 +276,7 @@ interface DistanceProvider {
 |---|---|---|---|
 | Карта | `/` | водій | зони за завантаженістю, кнопка «Я тут», картка зони з тарифом |
 | Планувальник | `/plan` | водій | 1–5 точок, крокер часу на кожну, час прибуття, повзунок «моя хвилина», 3 картки результату, маршрути на карті |
-| Сесія | `/session` | водій | таймер, поточна вартість, розбиття на платні та безкоштовні години |
+| Сесія | `/app/session` | водій | відлік до кінця оплаченого часу, подовження (−/+ і 1/2/3/4 год), «Зупинити паркування» без повернення коштів, історія |
 | Гараж | `/vehicles` | водій | додати авто, вибрати активне |
 | Платежі та штрафи | `/payments`, `/fines` | водій | історія, оплата, знижка 50% у перші 10 днів (значення демо) |
 | Перевірка | `/inspector` | інспектор | поле номера, великий вердикт, кнопка «Виписати постанову» |

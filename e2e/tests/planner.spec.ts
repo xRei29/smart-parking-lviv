@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { freeMapPoint, openMap, trackErrors, zoomToCenter } from "./helpers";
+import { freeMapPoint, openMap, openRoutePanel, trackErrors, zoomToCenter } from "./helpers";
 
 test.describe("planner", () => {
   test("two stops picked on the map give parking options with routes", async ({ page }) => {
     const errors = trackErrors(page);
     await openMap(page);
     await zoomToCenter(page);
+    await openRoutePanel(page);
 
     // Add two stops by clicking on the map ("Додати з карти")
     for (const slot of [0, 1]) {
@@ -34,6 +35,7 @@ test.describe("planner", () => {
   test("changing the stops drops the old answer", async ({ page }) => {
     await openMap(page);
     await zoomToCenter(page);
+    await openRoutePanel(page);
     await page.getByRole("button", { name: "Додати з карти" }).click();
     const point = await freeMapPoint(page);
     await page.mouse.click(point.x, point.y);
@@ -55,6 +57,7 @@ test.describe("planner error states", () => {
   async function planWithOneStop(page: import("@playwright/test").Page) {
     await openMap(page);
     await zoomToCenter(page);
+    await openRoutePanel(page);
     await page.getByRole("button", { name: "Додати з карти" }).click();
     const point = await freeMapPoint(page);
     await page.mouse.click(point.x, point.y);
@@ -126,6 +129,7 @@ test.describe("one parking first", () => {
   }) => {
     await openMap(page);
     await zoomToCenter(page);
+    await openRoutePanel(page);
     await page.getByRole("button", { name: "Додати з карти" }).click();
     const point = await freeMapPoint(page);
     await page.mouse.click(point.x, point.y);

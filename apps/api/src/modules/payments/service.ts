@@ -6,19 +6,28 @@ import type { PaymentRow, PaymentsRepo } from "./repo.js";
 
 export interface PaymentView {
   id: number;
-  targetType: "session" | "fine";
+  targetType: "session" | "fine" | "order";
   targetId: number;
   amountUah: number;
   status: "PENDING" | "SUCCEEDED" | "FAILED";
   providerRef: string | null;
   failureReason: string | null;
+  cardBrand: string | null;
+  cardLast4: string | null;
+  /** The number of the receipt, for example SP-2026-000042. */
+  receiptNo: string;
   createdAt: string;
 }
 
 export interface PayRequest {
-  targetType: "session" | "fine";
+  targetType: "session" | "fine" | "order";
   targetId: number;
   cardToken?: string | undefined;
+  /** Shown on the receipt only; the provider stub gives them with the token. */
+  cardBrand?: string | undefined;
+  cardLast4?: string | undefined;
+  /** Pay with one of the driver's saved cards instead of a new one. */
+  savedCardId?: number | undefined;
 }
 
 export interface PayOutcome {
@@ -40,18 +49,38 @@ const present = (row: PaymentRow): PaymentView => ({
   status: row.status,
   providerRef: row.providerRef,
   failureReason: row.failureReason,
+  cardBrand: row.cardBrand,
+  cardLast4: row.cardLast4,
+  receiptNo: `SP-${row.createdAt.getUTCFullYear()}-${String(row.id).padStart(6, "0")}`,
   createdAt: row.createdAt.toISOString(),
 });
 
 /** Same key + same body = a repeat; same key + different body = a client mistake. */
 const hashRequest = (request: PayRequest): string =>
   createHash("sha256")
-    .update(JSON.stringify([request.targetType, request.targetId, request.cardToken ?? null]))
+    .update(
+      JSON.stringify([
+        request.targetType,
+        request.targetId,
+        request.cardToken ?? null,
+        request.savedCardId ?? null,
+      ]),
+    )
     .digest("hex");
 
 export function createPaymentsService(deps: {
   repo: PaymentsRepo;
   gateway: PaymentGateway;
+  /** Saved cards of the driver; without it `savedCardId` is not supported. */
+  cards?: {
+    resolve(userId: number, id: number): Promise<{ token: string; brand: string; last4: string }>;
+  };
+  /** Orders for parking time; without it `order` payments are not supported. */
+  orders?: {
+    forPayment(userId: number, orderId: number): Promise<{ id: number; amountUah: number }>;
+    /** Adds the paid time to the session (safe to call again). */
+    applyPaid(orderId: number): Promise<unknown>;
+  };
   now?: () => Date;
 }): PaymentsService {
   const now = deps.now ?? (() => new Date());
@@ -69,6 +98,11 @@ export function createPaymentsService(deps: {
       }
       // The 50% discount applies for the first 10 days after the fine was issued.
       return { id: fine.id, amountUah: fineAmountDue(fine, now()).amountUah };
+    }
+    if (request.targetType === "order") {
+      if (!deps.orders) throw new ApiError(400, "invalid_request", "Замовлення не підтримуються");
+      // the amount is the one the server fixed when the order was made
+      return deps.orders.forPayment(userId, request.targetId);
     }
     const session = await deps.repo.findSession(userId, request.targetId);
     if (!session) throw notFound("Сесію");
@@ -98,12 +132,26 @@ export function createPaymentsService(deps: {
   }
 
   return {
-    async pay(userId, request, idempotencyKey) {
-      const requestHash = hashRequest(request);
+    async pay(userId, input, idempotencyKey) {
+      const requestHash = hashRequest(input);
       // A repeat of an earlier request is answered from storage, before anything else is checked:
       // after a successful payment the target is "already paid", yet the retry must succeed.
       const earlier = await deps.repo.findByKey(userId, idempotencyKey);
       if (earlier) return replayOf(earlier, requestHash);
+
+      // A saved card brings its own token, brand and last 4 digits.
+      let request = input;
+      if (input.savedCardId !== undefined) {
+        if (!deps.cards)
+          throw new ApiError(400, "invalid_request", "Збережені картки не підтримуються");
+        const card = await deps.cards.resolve(userId, input.savedCardId);
+        request = {
+          ...input,
+          cardToken: card.token,
+          cardBrand: card.brand as never,
+          cardLast4: card.last4,
+        };
+      }
 
       const target = await resolveTarget(userId, request);
       const amountUah = target.amountUah;
@@ -115,6 +163,8 @@ export function createPaymentsService(deps: {
         amountUah,
         idempotencyKey,
         requestHash,
+        cardBrand: request.cardBrand ?? null,
+        cardLast4: request.cardLast4 ?? null,
       });
 
       if (inserted.status === "target_busy") {
@@ -150,6 +200,11 @@ export function createPaymentsService(deps: {
           status: "FAILED",
           failureReason: "gateway_error",
         });
+      }
+      // Paid parking time is added to the session right away; if this step fails, the order is
+      // finished the next time the driver's sessions are read (nothing is lost).
+      if (finished.status === "SUCCEEDED" && finished.targetType === "order") {
+        await deps.orders?.applyPaid(finished.targetId).catch(() => undefined);
       }
       return { payment: present(finished), replay: false };
     },

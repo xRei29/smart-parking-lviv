@@ -6,6 +6,18 @@ export interface ActiveSessionRow {
   siteId: number;
   siteName: string;
   startedAt: Date;
+  /** The paid time ends at this moment. */
+  paidUntil: Date;
+}
+
+/** A car whose paid time at a site has run out while its session is still open. */
+export interface ExpiredRow {
+  sessionId: number;
+  plateEnc: string;
+  startedAt: Date;
+  paidUntil: Date;
+  /** The car already got a fine at this site after its paid time ended. */
+  fined: boolean;
 }
 
 export interface FineRow {
@@ -25,7 +37,11 @@ export interface InspectorRepo {
   /** Finds the vehicle or creates one without an owner (a driver may register it later). */
   ensureVehicle(plateHash: string, plateEnc: string): Promise<number>;
   activeSessions(vehicleId: number): Promise<ActiveSessionRow[]>;
+  /** Cars at the site whose paid time ended before `now`, the longest overdue first. */
+  expiredAtSite(siteId: number, now: Date, limit: number): Promise<ExpiredRow[]>;
   unpaidFineCount(vehicleId: number): Promise<number>;
+  /** How many fines the vehicle got at or after `since` (paid or not): the growing-fine counter. */
+  countFinesSince(vehicleId: number, since: Date): Promise<number>;
   /**
    * Writes a fine unless the same vehicle already has a fine for this site issued after
    * `since` (a double tap, or two inspectors at once). Null in that case.
@@ -84,8 +100,14 @@ export function createInspectorRepo(db: Kysely<Database>): InspectorRepo {
     },
 
     async activeSessions(vehicleId) {
-      const result = await sql<{ id: string; site_id: string; name: string; started_at: Date }>`
-        SELECT ps.id::text AS id, s.id::text AS site_id, s.name, ps.started_at
+      const result = await sql<{
+        id: string;
+        site_id: string;
+        name: string;
+        started_at: Date;
+        paid_until: Date;
+      }>`
+        SELECT ps.id::text AS id, s.id::text AS site_id, s.name, ps.started_at, ps.paid_until
         FROM parking_sessions ps JOIN parking_sites s ON s.id = ps.site_id
         WHERE ps.vehicle_id = ${vehicleId} AND ps.status = 'ACTIVE'
         ORDER BY ps.started_at`.execute(db);
@@ -94,6 +116,31 @@ export function createInspectorRepo(db: Kysely<Database>): InspectorRepo {
         siteId: Number(r.site_id),
         siteName: r.name,
         startedAt: r.started_at,
+        paidUntil: r.paid_until,
+      }));
+    },
+
+    async expiredAtSite(siteId, now, limit) {
+      const result = await sql<{
+        id: string;
+        plate_enc: string;
+        started_at: Date;
+        paid_until: Date;
+        fined: boolean;
+      }>`
+        SELECT ps.id::text AS id, v.plate_enc, ps.started_at, ps.paid_until,
+               EXISTS (SELECT 1 FROM fines f
+                       WHERE f.vehicle_id = ps.vehicle_id AND f.site_id = ps.site_id
+                         AND f.issued_at >= ps.paid_until) AS fined
+        FROM parking_sessions ps JOIN vehicles v ON v.id = ps.vehicle_id
+        WHERE ps.site_id = ${siteId} AND ps.status = 'ACTIVE' AND ps.paid_until < ${now}
+        ORDER BY ps.paid_until, ps.id LIMIT ${limit}`.execute(db);
+      return result.rows.map((r) => ({
+        sessionId: Number(r.id),
+        plateEnc: r.plate_enc,
+        startedAt: r.started_at,
+        paidUntil: r.paid_until,
+        fined: r.fined,
       }));
     },
 
@@ -102,6 +149,13 @@ export function createInspectorRepo(db: Kysely<Database>): InspectorRepo {
         SELECT count(*) AS n FROM fines WHERE vehicle_id = ${vehicleId} AND status = 'ISSUED'`.execute(
         db,
       );
+      return Number(result.rows[0]!.n);
+    },
+
+    async countFinesSince(vehicleId, since) {
+      const result = await sql<{ n: string }>`
+        SELECT count(*) AS n FROM fines
+        WHERE vehicle_id = ${vehicleId} AND issued_at >= ${since}`.execute(db);
       return Number(result.rows[0]!.n);
     },
 

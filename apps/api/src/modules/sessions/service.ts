@@ -36,19 +36,18 @@ export interface SessionView {
   status: "ACTIVE" | "COMPLETED";
   startedAt: string;
   stoppedAt: string | null;
-  /** Final fee for a completed session; the fee so far for an active one. */
+  /** The sum of everything paid for this session. */
   feeUah: number;
-  /** True once the fee has been paid. */
-  paid: boolean;
-  /** Fee breakdown up to now (active) or up to the stop (completed). */
+  /** The paid time ends at this moment. */
+  paidUntil: string;
+  /** The paid time has run out, but the session was not stopped yet. */
+  expired: boolean;
+  /** What was bought: the paid and free stretches between the start and `paidUntil`. */
   quote: Quote;
 }
 
 export interface SessionsService {
-  start(
-    userId: number,
-    input: { siteId: number; vehicleId?: number | undefined },
-  ): Promise<SessionView>;
+  /** Ends the session now. The money for the unused time is not returned. */
   stop(userId: number, sessionId: number): Promise<SessionView>;
   active(userId: number): Promise<SessionView[]>;
   /** The latest completed sessions (to pay for unpaid ones and to see the history). */
@@ -59,9 +58,14 @@ export interface SessionsService {
   }>;
 }
 
+/** A session whose paid time ended this long ago is considered over (the car has left). */
+export const EXPIRED_CLOSE_AFTER_MS = 30 * 60_000;
+
 export function createSessionsService(deps: {
   repo: SessionsRepo;
   protector: DataProtector;
+  /** Runs before the sessions are listed: adds paid time that was not added yet. */
+  beforeList?: (userId: number) => Promise<void>;
   now?: () => Date;
 }): SessionsService {
   const now = deps.now ?? (() => new Date());
@@ -109,11 +113,9 @@ export function createSessionsService(deps: {
   }
 
   async function view(row: SessionRow): Promise<SessionView> {
-    // A completed session keeps the fee fixed at the moment of stopping.
-    const to = row.stoppedAt ?? now();
     const tariff = row.tariff;
-    const quote = tariff ? await calculate(tariff, row.startedAt, to) : null;
-    if (!quote) throw new Error(`Session ${row.id} has no tariff`);
+    if (!tariff || !row.paidUntil) throw new Error(`Session ${row.id} has no tariff or paid time`);
+    const quote = await calculate(tariff, row.startedAt, row.paidUntil);
     return {
       id: row.id,
       vehicleId: row.vehicleId,
@@ -122,52 +124,32 @@ export function createSessionsService(deps: {
       status: row.status,
       startedAt: row.startedAt.toISOString(),
       stoppedAt: row.stoppedAt?.toISOString() ?? null,
-      feeUah: row.feeUah ?? quote.feeUah,
-      paid: row.paid,
+      feeUah: row.feeUah ?? 0,
+      paidUntil: row.paidUntil.toISOString(),
+      expired: row.status === "ACTIVE" && row.paidUntil.getTime() < now().getTime(),
       quote,
     };
   }
 
   return {
-    async start(userId, { siteId, vehicleId }) {
-      const site = await paidSite(siteId);
-      const resolved = await deps.repo.resolveVehicle(userId, vehicleId);
-      if (resolved === null) {
-        if (vehicleId !== undefined) throw notFound("Авто");
-        throw new ApiError(409, "no_vehicle", "Спершу додайте авто в гараж і виберіть активне");
-      }
-      const created = await deps.repo.create({
-        userId,
-        vehicleId: resolved,
-        siteId: site.siteId,
-        startedAt: now(),
-      });
-      if (created.status === "busy") {
-        throw new ApiError(409, "session_active", "Для цього авто вже є активна паркувальна сесія");
-      }
-      return view(created.session);
-    },
-
     async stop(userId, sessionId) {
       const session = await deps.repo.get(sessionId);
       // Someone else's session looks like a missing one.
       if (!session || session.userId !== userId) throw notFound("Сесію");
       if (session.status === "COMPLETED") return view(session); // a repeated stop changes nothing
-
-      const stoppedAt = now();
-      const tariff = session.tariff;
-      if (!tariff) throw new Error(`Session ${session.id} has no tariff`);
-      const quote = await calculate(tariff, session.startedAt, stoppedAt);
-      const done = await deps.repo.complete(session.id, stoppedAt, quote.feeUah);
+      const done = await deps.repo.complete(session.id, now());
       // Two stops at once: the loser reads the session the winner completed.
       return view(done ?? (await deps.repo.get(session.id))!);
     },
 
     async active(userId) {
+      await deps.beforeList?.(userId);
+      await deps.repo.closeExpired(userId, new Date(now().getTime() - EXPIRED_CLOSE_AFTER_MS));
       return Promise.all((await deps.repo.listActive(userId)).map(view));
     },
 
     async history(userId) {
+      await deps.beforeList?.(userId);
       return Promise.all((await deps.repo.listCompleted(userId, HISTORY_LIMIT)).map(view));
     },
 

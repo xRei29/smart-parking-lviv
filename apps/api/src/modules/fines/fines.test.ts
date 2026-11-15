@@ -54,6 +54,35 @@ describe("my fines", () => {
     expect(fine!.discountUntil).toBe("2026-06-11T10:00:00.000Z");
   });
 
+  it("shows the growing-fine ladder of the most-fined car in the last 12 months", async () => {
+    const make = (id: number, plate: string, issuedAt: Date): MyFineRow => ({
+      ...rows[0]!,
+      id,
+      plateEnc: protector.encrypt(plate),
+      issuedAt,
+    });
+    const now = new Date("2026-11-14T10:00:00Z");
+    const many = [
+      make(1, "KA1234BM", new Date("2026-03-01T10:00:00Z")),
+      make(2, "KA1234BM", new Date("2026-08-01T10:00:00Z")),
+      make(3, "AA0001BB", new Date("2026-09-01T10:00:00Z")),
+      make(4, "KA1234BM", new Date("2025-01-01T10:00:00Z")), // too old: not counted
+    ];
+    const svc = createFinesService({
+      repo: { listForUser: async () => many },
+      protector,
+      now: () => now,
+    });
+    const escalation = svc.escalation(await svc.list(1));
+    expect(escalation).toMatchObject({
+      steps: [400, 400, 600, 800, 1000],
+      priorCount: 2,
+      nextAmountUah: 600, // the third fine of KA1234BM
+      resetsAt: "2027-03-01T10:00:00.000Z", // when the oldest counted fine drops out
+    });
+    expect(svc.escalation([])).toMatchObject({ priorCount: 0, nextAmountUah: 400, resetsAt: null });
+  });
+
   it("shows the full amount afterwards", async () => {
     const [fine] = await service(new Date(ISSUED.getTime() + 11 * DAY)).list(1);
     expect(fine).toMatchObject({ amountDueUah: 400, discounted: false });
@@ -69,6 +98,15 @@ describe("paying a fine through the API", () => {
   const auth: AuthService = {
     authenticate: async (token) => users[token] ?? null,
     demoLogin: async () => {
+      throw new Error("not used");
+    },
+    verifyTwoFactor: async () => {
+      throw new Error("not used");
+    },
+    register: async () => {
+      throw new Error("not used");
+    },
+    passwordLogin: async () => {
       throw new Error("not used");
     },
     refresh: async () => {
@@ -101,6 +139,8 @@ describe("paying a fine through the API", () => {
           const payment: PaymentRow = {
             id: payments.length + 1,
             ...input,
+            cardBrand: input.cardBrand ?? null,
+            cardLast4: input.cardLast4 ?? null,
             status: "PENDING",
             providerRef: null,
             failureReason: null,

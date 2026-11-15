@@ -75,8 +75,8 @@ POST /plans
 - Тарифи й карта: `tariffs`, `tariff_zones`, `holidays`, `parking_sites`, `zone_exclusions`, `parking_candidates`, `occupancy_profiles`.
 - Оптимізатор: `plan_requests` (журнал запитів).
 - Користувачі: `users`, `refresh_tokens`, `vehicles`, `user_vehicles`.
-- Сесії, гроші, контроль: `parking_sessions`, `payments`, `fines`.
-- Обмеження цілісності в БД: одна активна сесія на авто, одне активне авто на користувача, один власник авто, один «живий» платіж на об'єкт.
+- Сесії, гроші, контроль: `parking_orders`, `parking_sessions`, `payments`, `fines`.
+- Обмеження цілісності в БД: одна активна сесія на авто (прострочену закриває наступне замовлення), одне активне авто на користувача, один власник авто, один «живий» платіж на об'єкт.
 - Час у базі зберігається в UTC, бізнес-розрахунки — у `Europe/Kyiv`.
 - Що є реальними, а що демо-даними — таблиця в [README](../README.md).
 

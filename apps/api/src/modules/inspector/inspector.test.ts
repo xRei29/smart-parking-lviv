@@ -45,6 +45,7 @@ function memoryRepo() {
   const vehicles = new Map<string, number>();
   const sessions: (ActiveSessionRow & { vehicleId: number })[] = [];
   const fines: (FineRow & { inspectorId: number })[] = [];
+  const plates = new Map<number, string>();
   const repo: InspectorRepo = {
     findVehicle: async (hash) => vehicles.get(hash) ?? null,
     ensureVehicle: async (hash) => {
@@ -52,8 +53,24 @@ function memoryRepo() {
       return vehicles.get(hash)!;
     },
     activeSessions: async (vehicleId) => sessions.filter((s) => s.vehicleId === vehicleId),
+    expiredAtSite: async (siteId, now, limit) =>
+      sessions
+        .filter((s) => s.siteId === siteId && s.paidUntil < now)
+        .sort((a, b) => a.paidUntil.getTime() - b.paidUntil.getTime())
+        .slice(0, limit)
+        .map((s) => ({
+          sessionId: s.id,
+          plateEnc: protector.encrypt(plates.get(s.vehicleId)!),
+          startedAt: s.startedAt,
+          paidUntil: s.paidUntil,
+          fined: fines.some(
+            (f) => f.vehicleId === s.vehicleId && f.siteId === siteId && f.issuedAt >= s.paidUntil,
+          ),
+        })),
     unpaidFineCount: async (vehicleId) =>
       fines.filter((f) => f.vehicleId === vehicleId && f.status === "ISSUED").length,
+    countFinesSince: async (vehicleId, since) =>
+      fines.filter((f) => f.vehicleId === vehicleId && f.issuedAt >= since).length,
     createFine: async (input) => {
       const exists = fines.some(
         (f) =>
@@ -76,19 +93,21 @@ function memoryRepo() {
       return fine;
     },
   };
-  /** Registers a vehicle with a running session. */
-  const park = (plate: string, siteId: number) => {
+  /** Registers a vehicle with a running session (paid until 12:00 unless said otherwise). */
+  const park = (plate: string, siteId: number, paidUntil = kyiv("2026-06-10T12:00:00")) => {
     const id = vehicles.size + 1;
     vehicles.set(protector.plateHash(plate), id);
+    plates.set(id, plate);
     sessions.push({
       id: sessions.length + 1,
       vehicleId: id,
       siteId,
       siteName: `Майданчик ${siteId}`,
       startedAt: kyiv("2026-06-10T09:00:00"),
+      paidUntil,
     });
   };
-  return { repo, park, fines, vehicles };
+  return { repo, park, fines, vehicles, sessions };
 }
 
 function setup(at = "2026-06-10T10:00:00") {
@@ -124,6 +143,34 @@ describe("checking a plate", () => {
     expect(result.activeSessions).toHaveLength(1);
   });
 
+  it("a session whose paid time has run out does not cover the car", async () => {
+    const { service, clock, park } = setup("2026-06-10T10:00:00");
+    park("KA1234BM", 10, kyiv("2026-06-10T10:30:00"));
+    expect((await service.check({ plate: "KA1234BM", siteId: 10 })).verdict).toBe("PAID");
+
+    clock.now = kyiv("2026-06-10T10:31:00");
+    const expired = await service.check({ plate: "KA1234BM", siteId: 10 });
+    expect(expired.verdict).toBe("NOT_PAID");
+    expect(expired.activeSessions[0]).toMatchObject({
+      expired: true,
+      paidUntil: kyiv("2026-06-10T10:30:00").toISOString(),
+    });
+    // the same without a site
+    expect((await service.check({ plate: "KA1234BM" })).verdict).toBe("NOT_PAID");
+  });
+
+  it("an expired car may be fined, and paying for more time takes the fine away", async () => {
+    const { service, clock, park, sessions } = setup("2026-06-10T10:00:00");
+    park("KA1234BM", 10, kyiv("2026-06-10T10:30:00"));
+    clock.now = kyiv("2026-06-10T11:00:00");
+    await expect(service.issueFine(7, { plate: "KA1234BM", siteId: 10 })).resolves.toMatchObject({
+      amountUah: 400,
+    });
+    // an extension moves the end time: the next check says PAID again
+    sessions[0]!.paidUntil = kyiv("2026-06-10T12:00:00");
+    expect((await service.check({ plate: "KA1234BM", siteId: 10 })).verdict).toBe("PAID");
+  });
+
   it("with a site, only a session at that site counts", async () => {
     const { service, park } = setup();
     park("KA1234BM", 10);
@@ -148,6 +195,41 @@ describe("checking a plate", () => {
 });
 
 describe("writing a fine", () => {
+  it("the fine grows with the fines the car got in the last 12 months", async () => {
+    const { service, vehicles, fines } = setup();
+    const old = (months: number, id: number) => ({
+      id,
+      vehicleId: 1,
+      inspectorId: 7,
+      siteId: 11,
+      siteName: "Майданчик 11",
+      issuedAt: new Date(Date.parse("2026-06-10T10:00:00+03:00") - months * 30 * 24 * 3600 * 1000),
+      dueAt: new Date(),
+      amountUah: 400,
+      status: "PAID" as const,
+      note: null,
+    });
+    vehicles.set(protector.plateHash("AA0001BB"), 1);
+
+    // one earlier fine: still 400 (the 1st and the 2nd cost the same)
+    fines.push(old(2, 1));
+    expect(await service.check({ plate: "AA0001BB", siteId: 10 })).toMatchObject({
+      priorFines: 1,
+      nextFineUah: 400,
+    });
+
+    // two earlier fines inside the year: the third costs 600
+    fines.push(old(5, 2));
+    const check = await service.check({ plate: "AA0001BB", siteId: 10 });
+    expect(check).toMatchObject({ priorFines: 2, nextFineUah: 600 });
+    const third = await service.issueFine(7, { plate: "AA0001BB", siteId: 10 });
+    expect(third.amountUah).toBe(600);
+
+    // a fine older than 12 months does not count
+    fines.push(old(14, 9));
+    expect((await service.check({ plate: "AA0001BB", siteId: 12 })).priorFines).toBe(3);
+  });
+
   it("fines an unpaid car, creating an ownerless vehicle for an unknown plate", async () => {
     const { service, vehicles, fines } = setup();
     const fine = await service.issueFine(7, {
@@ -200,6 +282,42 @@ describe("writing a fine", () => {
   });
 });
 
+describe("cars past their paid time at a site", () => {
+  it("lists only the cars of this site whose time has run out, the longest overdue first", async () => {
+    const { service, park } = setup("2026-06-10T10:00:00");
+    park("AA1111AA", 10, kyiv("2026-06-10T09:40:00")); // 20 min overdue
+    park("BB2222BB", 10, kyiv("2026-06-10T09:10:00")); // 50 min overdue
+    park("CC3333CC", 10, kyiv("2026-06-10T11:00:00")); // still paid
+    park("DD4444DD", 12, kyiv("2026-06-10T08:00:00")); // another site
+    const { site, cars } = await service.expired(10);
+    expect(site).toMatchObject({ id: 10 });
+    expect(cars.map((c) => [c.plate, c.overdueMin])).toEqual([
+      ["BB2222BB", 50],
+      ["AA1111AA", 20],
+    ]);
+    expect(cars.every((c) => c.fined === false)).toBe(true);
+  });
+
+  it("marks a car that was already fined after its time ended", async () => {
+    const { service, park } = setup("2026-06-10T10:00:00");
+    park("AA1111AA", 10, kyiv("2026-06-10T09:00:00"));
+    park("BB2222BB", 10, kyiv("2026-06-10T09:00:00"));
+    await service.issueFine(7, { plate: "AA1111AA", siteId: 10 });
+    const { cars } = await service.expired(10);
+    expect(Object.fromEntries(cars.map((c) => [c.plate, c.fined]))).toEqual({
+      AA1111AA: true,
+      BB2222BB: false,
+    });
+  });
+
+  it("is empty for free parking and refuses an unknown site", async () => {
+    const { service, park } = setup("2026-06-10T10:00:00");
+    park("AA1111AA", 11, kyiv("2026-06-10T08:00:00"));
+    expect((await service.expired(11)).cars).toEqual([]);
+    await expect(service.expired(999)).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
 describe("inspector API", () => {
   const users: Record<string, AuthUser> = {
     driver: { id: 1, role: "driver", name: "Водій" },
@@ -209,6 +327,15 @@ describe("inspector API", () => {
   const auth: AuthService = {
     authenticate: async (token) => users[token] ?? null,
     demoLogin: async () => {
+      throw new Error("not used");
+    },
+    verifyTwoFactor: async () => {
+      throw new Error("not used");
+    },
+    register: async () => {
+      throw new Error("not used");
+    },
+    passwordLogin: async () => {
       throw new Error("not used");
     },
     refresh: async () => {
@@ -237,6 +364,31 @@ describe("inspector API", () => {
     expect((await a.inject({ ...fine, headers: as("inspector") })).statusCode).toBe(201);
   });
 
+  it("lists overdue cars for an inspector only", async () => {
+    const memory = setup("2026-06-10T10:00:00");
+    memory.park("AA1111AA", 10, kyiv("2026-06-10T09:30:00"));
+    const a = await buildApp({
+      corsOrigins: [],
+      checkDb: async () => undefined,
+      auth,
+      inspector: memory.service,
+    });
+    const url = "/inspector/sites/10/expired";
+    expect((await a.inject({ method: "GET", url })).statusCode).toBe(401);
+    expect((await a.inject({ method: "GET", url, headers: as("driver") })).statusCode).toBe(403);
+    const ok = await a.inject({ method: "GET", url, headers: as("inspector") });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().cars).toEqual([
+      expect.objectContaining({ plate: "AA1111AA", overdueMin: 30, fined: false }),
+    ]);
+    const missing = await a.inject({
+      method: "GET",
+      url: "/inspector/sites/999/expired",
+      headers: as("inspector"),
+    });
+    expect(missing.statusCode).toBe(404);
+  });
+
   it("validates the input", async () => {
     const a = await app();
     const get = (url: string) => a.inject({ method: "GET", url, headers: as("inspector") });
@@ -263,7 +415,9 @@ describe("inspector API", () => {
       [
         "activeSessions",
         "checkedAt",
+        "nextFineUah",
         "plate",
+        "priorFines",
         "site",
         "unpaidFines",
         "vehicleRegistered",
@@ -283,6 +437,9 @@ describe("inspector repository on the real database", () => {
 
   async function clean() {
     await sql`DELETE FROM fines WHERE vehicle_id IN (SELECT id FROM vehicles WHERE plate_hash = ANY(${sql.val(hashes)}))`.execute(
+      db,
+    );
+    await sql`DELETE FROM parking_sessions WHERE vehicle_id IN (SELECT id FROM vehicles WHERE plate_hash = ANY(${sql.val(hashes)}))`.execute(
       db,
     );
     await sql`DELETE FROM vehicles WHERE plate_hash = ANY(${sql.val(hashes)})`.execute(db);
@@ -333,6 +490,8 @@ describe("inspector repository on the real database", () => {
     expect(fine).toMatchObject({ amountUah: 400, status: "ISSUED", vehicleId });
     expect(await repo.createFine(input)).toBeNull(); // the same violation again
     expect(await repo.unpaidFineCount(vehicleId)).toBe(1);
+    expect(await repo.countFinesSince(vehicleId, new Date("2026-01-01T00:00:00Z"))).toBe(1);
+    expect(await repo.countFinesSince(vehicleId, new Date("2027-01-01T00:00:00Z"))).toBe(0);
 
     // The plate had no owner: driver A claims it, driver B is then refused.
     const garage = createVehiclesRepo(db);
@@ -342,5 +501,41 @@ describe("inspector repository on the real database", () => {
     });
     expect(await garage.add(driverB, hashes[0]!, "v1:mine")).toEqual({ status: "taken" });
     expect(await garage.add(driverA, hashes[0]!, "v1:mine")).toEqual({ status: "duplicate" });
+  });
+  it("lists the cars of a site whose paid time ended, and tells which were fined", async () => {
+    const repo = createInspectorRepo(db);
+    const now = new Date("2026-06-10T12:00:00Z");
+    const overdue = await repo.ensureVehicle(hashes[0]!, "v1:overdue");
+    const paid = await repo.ensureVehicle(hashes[1]!, "v1:paid");
+    // an earlier test may have created these vehicles with other data
+    await sql`UPDATE vehicles SET plate_enc = 'v1:overdue' WHERE id = ${overdue}`.execute(db);
+    await sql`UPDATE vehicles SET plate_enc = 'v1:paid' WHERE id = ${paid}`.execute(db);
+    const insert = (vehicleId: number, paidUntil: Date) =>
+      sql`INSERT INTO parking_sessions (user_id, vehicle_id, site_id, started_at, status, paid_until, fee_uah)
+          VALUES (${driverA}, ${vehicleId}, ${siteId}, ${new Date("2026-06-10T09:00:00Z")}, 'ACTIVE', ${paidUntil}, 40)`.execute(
+        db,
+      );
+    await insert(overdue, new Date("2026-06-10T11:00:00Z")); // ended an hour ago
+    await insert(paid, new Date("2026-06-10T13:00:00Z")); // still paid
+
+    const before = (await repo.expiredAtSite(siteId, now, 10)).filter(
+      (r) => r.plateEnc === "v1:overdue" || r.plateEnc === "v1:paid",
+    );
+    expect(before).toEqual([expect.objectContaining({ plateEnc: "v1:overdue", fined: false })]);
+
+    await repo.createFine({
+      vehicleId: overdue,
+      inspectorId,
+      siteId,
+      issuedAt: new Date("2026-06-10T11:30:00Z"),
+      dueAt: new Date("2026-07-10T11:30:00Z"),
+      amountUah: 400,
+      note: null,
+      since: new Date("2026-06-10T11:30:00Z"), // an earlier test fine does not count as a repeat
+    });
+    const after = (await repo.expiredAtSite(siteId, now, 10)).find(
+      (r) => r.plateEnc === "v1:overdue",
+    );
+    expect(after).toMatchObject({ fined: true });
   });
 });

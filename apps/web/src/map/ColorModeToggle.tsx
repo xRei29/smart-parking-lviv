@@ -13,13 +13,13 @@ export function ColorModeToggle({ value, onChange }: Props) {
   const { t } = useTranslation();
 
   return (
-    <fieldset className="mb-2 mt-3">
-      <legend className="mb-1 text-sm font-semibold">{t("colorMode.title")}</legend>
-      <div className="grid grid-cols-2 gap-1 rounded-card bg-surface-muted p-1">
+    <fieldset className="mb-3">
+      <legend className="eyebrow mb-2">{t("colorMode.title")}</legend>
+      <div className="grid grid-cols-2 gap-1 rounded-control bg-surface-sunken p-1">
         {MODES.map((mode) => (
           <label
             key={mode}
-            className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-2 text-center text-sm font-medium has-[:checked]:bg-accent has-[:checked]:text-surface has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
+            className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-2 text-center text-sm font-medium has-[:checked]:bg-accent has-[:checked]:text-accent-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
           >
             <input
               type="radio"

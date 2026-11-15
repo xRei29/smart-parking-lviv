@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { formatUah } from "../plan/format";
+import { Analytics } from "./Analytics";
 import { fetchStats } from "./staffApi";
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-card border border-line p-2">
-      <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="text-xl font-bold tabular-nums">{value}</dd>
+    <div className="rounded-card border border-line bg-surface p-4">
+      <dt className="eyebrow">{label}</dt>
+      <dd className="mt-1 font-display text-2xl font-extrabold tabular">{value}</dd>
     </div>
   );
 }
@@ -48,7 +49,7 @@ export function StatsPanel() {
           {t("admin.refresh")}
         </button>
       </div>
-      <dl className="grid grid-cols-2 gap-2">
+      <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
         <Stat label={t("admin.stats.drivers")} value={s.users.drivers} />
         <Stat label={t("admin.stats.vehicles")} value={s.users.vehicles} />
         <Stat label={t("admin.stats.activeSessions")} value={s.sessions.active} />
@@ -67,6 +68,7 @@ export function StatsPanel() {
         <Stat label={t("admin.stats.plannerAvg")} value={s.planner.avgMs ?? none} />
         <Stat label={t("admin.stats.plannerP95")} value={s.planner.p95Ms ?? none} />
       </dl>
+      <Analytics />
     </section>
   );
 }

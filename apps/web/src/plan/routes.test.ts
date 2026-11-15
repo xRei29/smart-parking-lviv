@@ -51,3 +51,21 @@ describe("planBounds", () => {
     expect(planBounds([], null)).toBeNull();
   });
 });
+
+describe("route colors for each theme", () => {
+  it("the dark palette is different, and neighbouring groups differ in both", () => {
+    for (const theme of ["light", "dark"] as const) {
+      expect(groupColor(0, theme), theme).not.toBe(groupColor(1, theme));
+    }
+    expect(groupColor(0, "dark")).not.toBe(groupColor(0, "light"));
+  });
+
+  it("colors repeat after five groups", () => {
+    expect(groupColor(5, "dark")).toBe(groupColor(0, "dark"));
+  });
+
+  it("the route lines take the color of the theme", () => {
+    const fc = routeCollection(plan([group(49.84, 24.03, true)]), "dark");
+    expect(fc.features[0]!.properties).toEqual({ color: groupColor(0, "dark"), group: 0 });
+  });
+});

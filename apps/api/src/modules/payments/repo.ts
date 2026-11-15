@@ -6,7 +6,7 @@ export type PaymentStatus = "PENDING" | "SUCCEEDED" | "FAILED";
 export interface PaymentRow {
   id: number;
   userId: number;
-  targetType: "session" | "fine";
+  targetType: "session" | "fine" | "order";
   targetId: number;
   amountUah: number;
   status: PaymentStatus;
@@ -14,6 +14,9 @@ export interface PaymentRow {
   requestHash: string;
   providerRef: string | null;
   failureReason: string | null;
+  /** Brand and last 4 digits of the card (never the number). */
+  cardBrand: string | null;
+  cardLast4: string | null;
   createdAt: Date;
 }
 
@@ -47,11 +50,13 @@ export interface PaymentsRepo {
   findFine(userId: number, fineId: number): Promise<FineTarget | null>;
   insertPending(input: {
     userId: number;
-    targetType: "session" | "fine";
+    targetType: "session" | "fine" | "order";
     targetId: number;
     amountUah: number;
     idempotencyKey: string;
     requestHash: string;
+    cardBrand?: string | null;
+    cardLast4?: string | null;
   }): Promise<InsertResult>;
   finish(
     id: number,
@@ -63,7 +68,7 @@ export interface PaymentsRepo {
 interface RawPayment {
   id: string;
   user_id: string;
-  target_type: "session" | "fine";
+  target_type: "session" | "fine" | "order";
   target_id: string;
   amount_uah: string;
   status: PaymentStatus;
@@ -71,12 +76,15 @@ interface RawPayment {
   request_hash: string;
   provider_ref: string | null;
   failure_reason: string | null;
+  card_brand: string | null;
+  card_last4: string | null;
   created_at: Date;
 }
 
 const COLUMNS = sql`
   id::text AS id, user_id::text AS user_id, target_type, target_id::text AS target_id,
-  amount_uah, status, idempotency_key, request_hash, provider_ref, failure_reason, created_at
+  amount_uah, status, idempotency_key, request_hash, provider_ref, failure_reason,
+  card_brand, card_last4, created_at
 `;
 
 const toPayment = (r: RawPayment): PaymentRow => ({
@@ -90,6 +98,8 @@ const toPayment = (r: RawPayment): PaymentRow => ({
   requestHash: r.request_hash,
   providerRef: r.provider_ref,
   failureReason: r.failure_reason,
+  cardBrand: r.card_brand,
+  cardLast4: r.card_last4,
   createdAt: r.created_at,
 });
 
@@ -139,9 +149,10 @@ export function createPaymentsRepo(db: Kysely<Database>): PaymentsRepo {
       try {
         const inserted = await sql<RawPayment>`
           INSERT INTO payments (user_id, target_type, target_id, amount_uah, status,
-                                idempotency_key, request_hash)
+                                idempotency_key, request_hash, card_brand, card_last4)
           VALUES (${input.userId}, ${input.targetType}, ${input.targetId}, ${input.amountUah},
-                  'PENDING', ${input.idempotencyKey}, ${input.requestHash})
+                  'PENDING', ${input.idempotencyKey}, ${input.requestHash},
+                  ${input.cardBrand ?? null}, ${input.cardLast4 ?? null})
           ON CONFLICT ON CONSTRAINT payments_idempotency_uq DO NOTHING
           RETURNING ${COLUMNS}`.execute(db);
         if (inserted.rows[0]) return { status: "created", payment: toPayment(inserted.rows[0]) };

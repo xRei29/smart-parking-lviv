@@ -10,6 +10,9 @@ export interface CheckResult {
   site: { id: number; name: string } | null;
   activeSessions: { siteId: number; siteName: string; startedAt: string }[];
   unpaidFines: number;
+  /** Fines of this car in the last 12 months, and what a new fine would cost. */
+  priorFines: number;
+  nextFineUah: number;
   checkedAt: string;
 }
 
@@ -104,3 +107,48 @@ export const removeHoliday = async (date: string): Promise<void> => {
 };
 
 export const fetchStats = (): Promise<Stats> => apiClient.json<Stats>("/admin/stats");
+
+export interface Analytics {
+  days: 7 | 30 | 90;
+  revenueByDay: { date: string; sessionsUah: number; finesUah: number }[];
+  revenueByZone: {
+    zone: string;
+    zoneName: string;
+    color: string;
+    sessionsUah: number;
+    finesUah: number;
+  }[];
+  hotspots: { siteId: number; name: string; lat: number; lng: number; fines: number }[];
+  totals: { sessionsUah: number; finesUah: number; fines: number };
+}
+
+export const fetchAnalytics = (days: 7 | 30 | 90): Promise<Analytics> =>
+  apiClient.json<Analytics>(`/admin/analytics?days=${days}`);
+
+export interface AuditEntry {
+  id: number;
+  actorId: number | null;
+  actorRole: string | null;
+  action: string;
+  target: string | null;
+  detail: Record<string, unknown>;
+  createdAt: string;
+}
+
+export const fetchAudit = async (limit: number): Promise<AuditEntry[]> =>
+  (await apiClient.json<{ entries: AuditEntry[] }>(`/admin/audit?limit=${limit}`)).entries;
+
+export interface ExpiredCar {
+  sessionId: number;
+  plate: string;
+  startedAt: string;
+  paidUntil: string;
+  /** How many minutes ago the paid time ended. */
+  overdueMin: number;
+  /** A fine was already written for this car here after the paid time ended. */
+  fined: boolean;
+}
+
+/** Cars at a site whose paid time has run out (only sessions the service knows about). */
+export const fetchExpiredCars = (siteId: number): Promise<{ cars: ExpiredCar[] }> =>
+  apiClient.json<{ cars: ExpiredCar[] }>(`/inspector/sites/${siteId}/expired`);

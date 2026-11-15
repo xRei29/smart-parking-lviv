@@ -20,6 +20,14 @@ const BY_CODE: Record<string, string> = {
   fine_exists: "errors.fineExists",
   overlapping_windows: "errors.overlappingWindows",
   invalid_request: "errors.invalidRequest",
+  email_taken: "errors.emailTaken",
+  invalid_code: "errors.invalidCode",
+  challenge_expired: "errors.challengeExpired",
+  card_limit: "errors.cardLimit",
+  no_saved_card: "errors.noSavedCard",
+  two_factor_enabled: "errors.twoFactorEnabled",
+  two_factor_not_enabled: "errors.twoFactorNotEnabled",
+  two_factor_not_started: "errors.twoFactorNotStarted",
 };
 
 /** i18n key of the message for an error. */

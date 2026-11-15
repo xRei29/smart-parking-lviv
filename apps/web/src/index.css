@@ -1,47 +1,98 @@
 @import "tailwindcss";
 
-/* Design tokens: colors, radii and spacing live here and nowhere else. */
-:root {
-  --surface: #ffffff;
-  --surface-muted: #f3f4f6;
-  --text: #111827;
-  --text-muted: #4b5563;
-  --border: #d1d5db;
-  --accent: #1d4ed8;
+/*
+  Design tokens: colors, radii, shadows and motion live here and nowhere else.
+
+  Two palettes, chosen by `data-theme` on <html>: "light" and "dark". index.html sets the attribute
+  before the first paint and src/theme/ keeps it up to date. If JavaScript is off, the media query
+  at the end follows the device. src/theme/tokens.test.ts checks the contrast of every pair and
+  that the fallback is the same palette as the dark theme.
+*/
+
+/* ---- light: warm paper, ink text, a deep amber accent ---- */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f5f1ea; /* page and map surroundings */
+  --surface: #fffdf9; /* panel */
+  --surface-muted: #faf6ef; /* cards, fields */
+  --surface-sunken: #eee8dd; /* wells, skeletons */
+  --text: #1c1812;
+  --text-muted: #5f574a;
+  --border: #e6dfd1;
+  --border-strong: #cfc6b4;
+
+  --accent: #8f5f0a;
+  --accent-hover: #754d06;
+  --accent-soft: #f3e3bf;
+  --accent-ink: #fffdf9; /* text on the accent color */
+  --focus: #8f5f0a;
+
   --warning-bg: #fef3c7;
   --warning-text: #78350f;
   --success-bg: #dcfce7;
   --success-text: #14532d;
   --danger-bg: #fee2e2;
   --danger-text: #7f1d1d;
-  --radius: 12px;
+
+  --elevation-panel: 0 18px 40px -14px rgb(28 24 18 / 0.3), 0 2px 8px rgb(28 24 18 / 0.08);
+  --elevation-card: 0 1px 2px rgb(28 24 18 / 0.05);
+
+  --radius: 16px; /* cards */
+  --radius-control: 12px; /* buttons, fields */
   --tap: 44px;
+
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #1f2937;
-    --surface-muted: #111827;
-    --text: #f9fafb;
-    --text-muted: #d1d5db;
-    --border: #4b5563;
-    --accent: #93c5fd;
-    --warning-bg: #422006;
-    --warning-text: #fde68a;
-    --success-bg: #052e16;
-    --success-text: #bbf7d0;
-    --danger-bg: #450a0a;
-    --danger-text: #fecaca;
-  }
+/* ---- dark: deep graphite, warm white text, a gold accent ---- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0d0e11;
+  --surface: #15171b;
+  --surface-muted: #1c1f25;
+  --surface-sunken: #101216;
+  --text: #f3efe7;
+  --text-muted: #a49f94;
+  --border: #24272e;
+  --border-strong: #3a3e47;
+
+  --accent: #e3b05b;
+  --accent-hover: #f0c476;
+  --accent-soft: #3a2c12;
+  --accent-ink: #17120a;
+  --focus: #f0c476;
+
+  --warning-bg: #422006;
+  --warning-text: #fde68a;
+  --success-bg: #052e16;
+  --success-text: #bbf7d0;
+  --danger-bg: #450a0a;
+  --danger-text: #fecaca;
+
+  /* in the dark a thin light edge shows depth better than a shadow */
+  --elevation-panel: 0 18px 40px -14px rgb(0 0 0 / 0.7), 0 0 0 1px #24272e;
+  --elevation-card: 0 0 0 1px #24272e;
 }
 
 @theme inline {
+  --color-canvas: var(--bg);
   --color-surface: var(--surface);
   --color-surface-muted: var(--surface-muted);
+  --color-surface-sunken: var(--surface-sunken);
   --color-ink: var(--text);
   --color-ink-muted: var(--text-muted);
   --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
   --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-focus: var(--focus);
   --color-warning-bg: var(--warning-bg);
   --color-warning-text: var(--warning-text);
   --color-success-bg: var(--success-bg);
@@ -49,6 +100,36 @@
   --color-danger-bg: var(--danger-bg);
   --color-danger-text: var(--danger-text);
   --radius-card: var(--radius);
+  --radius-control: var(--radius-control);
+  --shadow-panel: var(--elevation-panel);
+  --shadow-card: var(--elevation-card);
+}
+
+@theme {
+  /* One variable font with Cyrillic, loaded from src/main.tsx; the system fonts are the fallback. */
+  --font-sans:
+    "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  /* Headings and big numbers: Manrope (Cyrillic included), a little more character than Inter. */
+  --font-display:
+    "Manrope Variable", "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, Arial,
+    sans-serif;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+/* Small capital labels above numbers and sections. */
+.eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 html,
@@ -59,18 +140,169 @@ body,
 }
 
 body {
-  background: var(--surface-muted);
+  background: var(--bg);
   color: var(--text);
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Money, timers and percentages keep their digits in columns. */
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Minimum touch target size for buttons and links. */
 button,
 a {
   min-height: var(--tap);
+}
+
+/* A visible focus ring for keyboard users, in both themes. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Motion is short and calm, and off for people who ask for less of it. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- no-JavaScript fallback: follow the device (same palette as the dark theme) ---- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+
+    --bg: #0d0e11;
+    --surface: #15171b;
+    --surface-muted: #1c1f25;
+    --surface-sunken: #101216;
+    --text: #f3efe7;
+    --text-muted: #a49f94;
+    --border: #24272e;
+    --border-strong: #3a3e47;
+
+    --accent: #e3b05b;
+    --accent-hover: #f0c476;
+    --accent-soft: #3a2c12;
+    --accent-ink: #17120a;
+    --focus: #f0c476;
+
+    --warning-bg: #422006;
+    --warning-text: #fde68a;
+    --success-bg: #052e16;
+    --success-text: #bbf7d0;
+    --danger-bg: #450a0a;
+    --danger-text: #fecaca;
+
+    --elevation-panel: 0 18px 40px -14px rgb(0 0 0 / 0.7), 0 0 0 1px #24272e;
+    --elevation-card: 0 0 0 1px #24272e;
+  }
+}
+
+/* Landing illustration: the dotted route "walks" and the pin bobs (off with reduced motion). */
+@keyframes route-walk {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+@keyframes pin-bob {
+  0%,
+  100% {
+    transform: translate(372px, 74px);
+  }
+  50% {
+    transform: translate(372px, 68px);
+  }
+}
+.route-dash {
+  animation: route-walk 1.2s linear infinite;
+}
+.pin-bob {
+  animation: pin-bob 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-dash,
+  .pin-bob {
+    animation: none;
+  }
+}
+
+/* Map controls sit below the floating search bar. */
+.maplibregl-ctrl-top-right {
+  top: 4.5rem;
+}
+.maplibregl-ctrl-group {
+  border-radius: var(--radius-control) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--elevation-panel) !important;
+  overflow: hidden;
+}
+.maplibregl-ctrl-group button {
+  min-height: 0;
+}
+:root[data-theme="dark"] .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+:root[data-theme="dark"] .maplibregl-ctrl-attrib {
+  background: rgb(21 23 27 / 0.85) !important;
+  color: var(--text-muted) !important;
+}
+:root[data-theme="dark"] .maplibregl-ctrl-attrib a {
+  color: var(--text-muted) !important;
+}
+
+/* Native sliders, checkboxes and radios take the accent color. */
+input[type="range"],
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+/* The check mark of a successful payment pops in. */
+@keyframes pay-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.pay-check {
+  animation: pay-pop 420ms var(--ease) both;
+}
+
+/* Large text mode (the choice in the user menu). */
+html[data-font="large"] {
+  font-size: 112.5%;
+}
+html[data-font="xlarge"] {
+  font-size: 125%;
+}
+
+/* "Skip to content" for keyboard users. */
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -4rem;
+  z-index: 100;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 0.75rem 1rem;
+  font-weight: 700;
+}
+.skip-link:focus {
+  top: 0.75rem;
 }

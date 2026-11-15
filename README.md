@@ -2,7 +2,7 @@
 
 Кросплатформний сервіс муніципального паркування з **пошуком оптимального місця паркування** (курсова робота).
 
-Водій вказує кілька точок призначення з часом перебування в кожній, а система радить одне паркомісце або кілька (якщо точки далеко одна від одної) за критерієм «плата + пішки + складність знайти місце» і пояснює вибір. Далі водій запускає, зупиняє й оплачує паркувальну сесію, інспектор перевіряє номер і виписує постанову, адміністратор змінює тарифи та свята.
+Водій вказує кілька точок призначення з часом перебування в кожній, а система радить одне паркомісце або кілька (якщо точки далеко одна від одної) за критерієм «плата + пішки + складність знайти місце» і пояснює вибір. Далі водій обирає кількість годин, оплачує їх наперед (за потреби подовжує), інспектор перевіряє номер і виписує постанову, адміністратор змінює тарифи та свята.
 
 Повний опис проєкту — [PLAN.md](PLAN.md). Прийняті рішення — [docs/DECISIONS.md](docs/DECISIONS.md). Архітектура — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Показ за 2 хвилини — [docs/DEMO.md](docs/DEMO.md). Результати експериментів — [docs/experiments/REPORT.md](docs/experiments/REPORT.md). Нотатки до розділів курсової — [docs/COURSEWORK_NOTES.md](docs/COURSEWORK_NOTES.md).
 
@@ -126,27 +126,28 @@ curl "http://localhost:5002/route/v1/driving/24.0315,49.8419;24.0260,49.8440?ove
 
 ## Команди
 
-| Команда                  | Що робить                                                                |
-| ------------------------ | ------------------------------------------------------------------------ |
-| `pnpm dev`               | запускає api та web разом                                                |
-| `pnpm test`              | усі юніт- та інтеграційні тести (Vitest)                                 |
-| `pnpm e2e`               | наскрізні тести (Playwright)                                             |
-| `pnpm lint`              | ESLint                                                                   |
-| `pnpm format`            | форматує код Prettier                                                    |
-| `pnpm format:check`      | перевіряє форматування без змін                                          |
-| `pnpm typecheck`         | перевірка типів TypeScript                                               |
-| `pnpm build`             | збірка всіх пакетів                                                      |
-| `pnpm db:migrate`        | застосовує міграції (`down` скасовує останню)                            |
-| `pnpm db:seed`           | тарифи, зони, свята, майданчики, кандидати, завантаженість, демо-акаунти |
-| `pnpm experiments:run`   | експерименти B1–B4 (CSV, графіки, звіт)                                  |
-| `pnpm experiments:load`  | навантажувальний тест `POST /plans`                                      |
-| `pnpm osrm:prepare`      | готує дані OSRM для Львова                                               |
-| `pnpm sites:fetch-real`  | разово завантажує знімок каталогу майданчиків міста (`data/real/`)       |
-| `pnpm sites:import-real` | будує GeoJSON офіційних майданчиків зі знімка (без мережі)               |
-| `pnpm sites:extract`     | витягує паркування з OSM (потрібні Docker і `osrm:prepare`)              |
-| `pnpm sites:build`       | будує OSM-доповнення `data/osm/parking.sites.geojson`                    |
-| `pnpm zones:generate`    | генерує архівні демо-зони (`data/generated/`), сидером не завантажуються |
-| `pnpm map:fetch-style`   | разово зберігає стиль і іконки карти в `apps/web/public/map/`            |
+| Команда                  | Що робить                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `pnpm dev`               | запускає api та web разом                                                            |
+| `pnpm test`              | усі юніт- та інтеграційні тести (Vitest)                                             |
+| `pnpm e2e`               | наскрізні тести (Playwright)                                                         |
+| `pnpm lint`              | ESLint                                                                               |
+| `pnpm format`            | форматує код Prettier                                                                |
+| `pnpm format:check`      | перевіряє форматування без змін                                                      |
+| `pnpm typecheck`         | перевірка типів TypeScript                                                           |
+| `pnpm build`             | збірка всіх пакетів                                                                  |
+| `pnpm db:migrate`        | застосовує міграції (`down` скасовує останню)                                        |
+| `pnpm db:seed`           | тарифи, зони, свята, майданчики, кандидати, завантаженість, демо-акаунти             |
+| `pnpm db:seed-demo`      | демо-історія за 30 днів (сесії, платежі, штрафи), щоб графіки адміна не були порожні |
+| `pnpm experiments:run`   | експерименти B1–B4 (CSV, графіки, звіт)                                              |
+| `pnpm experiments:load`  | навантажувальний тест `POST /plans`                                                  |
+| `pnpm osrm:prepare`      | готує дані OSRM для Львова                                                           |
+| `pnpm sites:fetch-real`  | разово завантажує знімок каталогу майданчиків міста (`data/real/`)                   |
+| `pnpm sites:import-real` | будує GeoJSON офіційних майданчиків зі знімка (без мережі)                           |
+| `pnpm sites:extract`     | витягує паркування з OSM (потрібні Docker і `osrm:prepare`)                          |
+| `pnpm sites:build`       | будує OSM-доповнення `data/osm/parking.sites.geojson`                                |
+| `pnpm zones:generate`    | генерує архівні демо-зони (`data/generated/`), сидером не завантажуються             |
+| `pnpm map:fetch-style`   | разово зберігає стиль і іконки карти в `apps/web/public/map/`                        |
 
 Коміт містить усі згенеровані дані (`data/real`, `data/osm/parking.sites.geojson`), тому для запуску з чистого клону `sites:*`, `zones:*` і `osrm:prepare` не потрібні.
 
@@ -154,18 +155,19 @@ curl "http://localhost:5002/route/v1/driving/24.0315,49.8419;24.0260,49.8440?ove
 
 Усі помилки мають вигляд `{ "code", "message", "details" }`. Ролі перевіряються на сервері.
 
-| Група       | Ендпоінти                                                                                 | Доступ                         |
-| ----------- | ----------------------------------------------------------------------------------------- | ------------------------------ |
-| Службові    | `GET /health`                                                                             | усі                            |
-| Карта       | `GET /sites`, `GET /sites/:id`, `GET /zones`, `GET /geocode?q=`                           | усі                            |
-| Оптимізатор | `POST /plans`                                                                             | усі, 30 запитів/хв з одного IP |
-| Вхід        | `POST /auth/demo-login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /me`             | усі / увійшов                  |
-| Авто        | `GET/POST /vehicles`, `POST /vehicles/:id/activate`                                       | водій                          |
-| Сесії       | `POST /sessions`, `POST /sessions/:id/stop`, `GET /sessions/active`, `/history`, `/quote` | водій                          |
-| Платежі     | `POST /payments` (заголовок `X-Idempotency-Key`), `GET /payments`                         | водій                          |
-| Штрафи      | `GET /fines/my`, `POST /fines/:id/pay`                                                    | водій                          |
-| Інспектор   | `GET /inspector/check?plate=`, `POST /inspector/fines`                                    | інспектор                      |
-| Адмін       | `GET/PUT /admin/tariffs`, `GET/POST/DELETE /admin/holidays`, `GET /admin/stats`           | адміністратор                  |
+| Група       | Ендпоінти                                                                                                                                                                           | Доступ                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Службові    | `GET /health`                                                                                                                                                                       | усі                            |
+| Карта       | `GET /sites`, `GET /sites/:id`, `GET /zones`, `GET /geocode?q=`                                                                                                                     | усі                            |
+| Оптимізатор | `POST /plans`                                                                                                                                                                       | усі, 30 запитів/хв з одного IP |
+| Вхід        | `POST /auth/register`, `POST /auth/login`, `POST /auth/demo-login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /me`, `POST /auth/2fa/verify`, `/auth/2fa/*` (налаштування 2FA) | усі / увійшов                  |
+| Авто        | `GET/POST /vehicles`, `POST /vehicles/:id/activate`                                                                                                                                 | водій                          |
+| Замовлення  | `POST /orders`, `POST /sessions/:id/extend`, `GET /orders/:id`                                                                                                                      | водій                          |
+| Сесії       | `POST /sessions/:id/stop`, `GET /sessions/active`, `/history`, `/quote`                                                                                                             | водій                          |
+| Платежі     | `POST /payments` (заголовок `X-Idempotency-Key`), `GET /payments`                                                                                                                   | водій                          |
+| Штрафи      | `GET /fines/my`, `POST /fines/:id/pay`                                                                                                                                              | водій                          |
+| Інспектор   | `GET /inspector/check?plate=`, `POST /inspector/fines`                                                                                                                              | інспектор                      |
+| Адмін       | `GET/PUT /admin/tariffs`, `GET/POST/DELETE /admin/holidays`, `GET /admin/stats`                                                                                                     | адміністратор                  |
 
 Токени приймаються і як cookie (браузер), і як `Authorization: Bearer` (мобільні застосунки).
 

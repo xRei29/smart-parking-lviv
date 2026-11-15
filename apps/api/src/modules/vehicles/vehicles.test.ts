@@ -117,6 +117,15 @@ describe("vehicles API", () => {
     demoLogin: async () => {
       throw new Error("not used");
     },
+    verifyTwoFactor: async () => {
+      throw new Error("not used");
+    },
+    register: async () => {
+      throw new Error("not used");
+    },
+    passwordLogin: async () => {
+      throw new Error("not used");
+    },
     refresh: async () => {
       throw new Error("not used");
     },

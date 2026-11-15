@@ -3,9 +3,39 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Both themes are supported; the real one is set by the script below. -->
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f5f1ea" />
+    <!--
+      Sets the theme BEFORE the first paint, so a dark page never flashes white. Plain JavaScript
+      on purpose (it runs before the app loads). The same rules live in src/theme/theme.ts;
+      src/theme/theme-init.test.ts runs this script and checks that they agree.
+    -->
+    <script id="theme-init">
+      (function () {
+        try {
+          var stored = null;
+          try {
+            stored = window.localStorage.getItem("sp-theme");
+          } catch (e) {
+            // storage is blocked: follow the device
+          }
+          var mode = stored === "light" || stored === "dark" ? stored : "system";
+          var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var resolved = mode === "system" ? (dark ? "dark" : "light") : mode;
+          var root = document.documentElement;
+          root.setAttribute("data-theme", resolved);
+          root.setAttribute("data-theme-mode", mode);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", resolved === "dark" ? "#0d0e11" : "#f5f1ea");
+        } catch (e) {
+          // the CSS falls back to prefers-color-scheme
+        }
+      })();
+    </script>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%231d4ed8%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2722%27 font-family=%27Arial%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27white%27%3EP%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%2315171b%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2722%27 font-family=%27Arial%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%23e3b05b%27%3EP%3C/text%3E%3C/svg%3E"
     />
     <title>Smart Parking Lviv</title>
   </head>

@@ -75,8 +75,9 @@ export function clusterProperties(zoneCodes: string[]): Record<string, Expressio
 /** Ring color of a cluster in the zone mode: the color of the zone with the most sites inside. */
 export function dominantZoneColor(
   zones: { code: string; color: string }[],
+  freeColor: string = FREE_COLOR,
 ): ExpressionSpecification {
-  const entries = [...zones.map((z) => [z.code, z.color] as const), ["free", FREE_COLOR] as const];
+  const entries = [...zones.map((z) => [z.code, z.color] as const), ["free", freeColor] as const];
   const branches = entries.flatMap(([code, color]) => {
     const others = entries.filter(([other]) => other !== code);
     const wins = [
@@ -85,18 +86,22 @@ export function dominantZoneColor(
     ];
     return [wins, color];
   });
-  return ["case", ...branches, FREE_COLOR] as unknown as ExpressionSpecification;
+  return ["case", ...branches, freeColor] as unknown as ExpressionSpecification;
 }
 
 /** Ring color of a cluster in the occupancy mode: the average occupancy of its sites. */
-export const averageOccupancyColor: ExpressionSpecification = [
-  "case",
-  ["==", ["get", "point_count"], 0],
-  NO_DATA_COLOR,
+export const averageOccupancyColorFor = (noDataColor: string): ExpressionSpecification =>
   [
-    "interpolate",
-    ["linear"],
-    ["/", ["get", "occ_sum"], ["get", "point_count"]],
-    ...OCCUPANCY_STOPS.flat(),
-  ],
-] as unknown as ExpressionSpecification;
+    "case",
+    ["==", ["get", "point_count"], 0],
+    noDataColor,
+    [
+      "interpolate",
+      ["linear"],
+      ["/", ["get", "occ_sum"], ["get", "point_count"]],
+      ...OCCUPANCY_STOPS.flat(),
+    ],
+  ] as unknown as ExpressionSpecification;
+
+export const averageOccupancyColor: ExpressionSpecification =
+  averageOccupancyColorFor(NO_DATA_COLOR);

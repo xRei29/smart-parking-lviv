@@ -69,6 +69,16 @@ export function createApiClient(fetchImpl: FetchLike = (...args) => fetch(...arg
         body: JSON.stringify(body ?? {}),
       });
     },
+    put<T>(path: string, body?: unknown): Promise<T> {
+      return this.json<T>(path, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body ?? {}),
+      });
+    },
+    delete<T>(path: string): Promise<T> {
+      return this.json<T>(path, { method: "DELETE" });
+    },
   };
 }
 

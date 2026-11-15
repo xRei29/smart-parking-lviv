@@ -10,6 +10,11 @@ import * as m008 from "./008_vehicles.js";
 import * as m009 from "./009_parking_sessions.js";
 import * as m010 from "./010_payments.js";
 import * as m011 from "./011_fines.js";
+import * as m012 from "./012_payment_card.js";
+import * as m013 from "./013_saved_cards.js";
+import * as m014 from "./014_notifications.js";
+import * as m015 from "./015_two_factor_audit.js";
+import * as m016 from "./016_parking_orders.js";
 
 /**
  * All migrations, listed explicitly and applied in key order.
@@ -27,4 +32,9 @@ export const migrations: Record<string, Migration> = {
   "009_parking_sessions": m009,
   "010_payments": m010,
   "011_fines": m011,
+  "012_payment_card": m012,
+  "013_saved_cards": m013,
+  "014_notifications": m014,
+  "015_two_factor_audit": m015,
+  "016_parking_orders": m016,
 };

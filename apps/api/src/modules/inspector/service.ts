@@ -1,5 +1,6 @@
 import {
-  DEFAULT_FINE_CONFIG,
+  escalationWindowStart,
+  fineBaseAmount,
   fineDueAt,
   isPaidAt,
   isValidPlate,
@@ -21,8 +22,18 @@ export interface CheckResult {
   vehicleRegistered: boolean;
   /** The site the check was made for, if the inspector chose one. */
   site: { id: number; name: string } | null;
-  activeSessions: { siteId: number; siteName: string; startedAt: string }[];
+  /** `paidUntil` is when the paid time ends; `expired` means it has already run out. */
+  activeSessions: {
+    siteId: number;
+    siteName: string;
+    startedAt: string;
+    paidUntil: string;
+    expired: boolean;
+  }[];
   unpaidFines: number;
+  /** Fines of this car in the last 12 months, and what a new fine would cost (grows with it). */
+  priorFines: number;
+  nextFineUah: number;
   checkedAt: string;
 }
 
@@ -37,13 +48,30 @@ export interface IssuedFine {
   note: string | null;
 }
 
+/** A car with an open session whose paid time has run out (what the inspector may fine). */
+export interface ExpiredCar {
+  sessionId: number;
+  plate: string;
+  startedAt: string;
+  paidUntil: string;
+  /** How many minutes ago the paid time ended. */
+  overdueMin: number;
+  /** A fine was already written for this car here after the paid time ended. */
+  fined: boolean;
+}
+
 export interface InspectorService {
+  /** Cars at a site that are past their paid time (only sessions the service knows about). */
+  expired(siteId: number): Promise<{ site: { id: number; name: string }; cars: ExpiredCar[] }>;
   check(input: { plate: string; siteId?: number | undefined }): Promise<CheckResult>;
   issueFine(
     inspectorId: number,
     input: { plate: string; siteId: number; note?: string | undefined },
   ): Promise<IssuedFine>;
 }
+
+/** At most this many overdue cars are listed for a site. */
+const EXPIRED_LIMIT = 50;
 
 /** The same vehicle is not fined again for the same site within this time. */
 const REPEAT_FINE_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -71,6 +99,10 @@ export function createInspectorService(deps: {
     const vehicleId = await deps.repo.findVehicle(deps.protector.plateHash(plate));
     const sessions = vehicleId === null ? [] : await deps.repo.activeSessions(vehicleId);
     const unpaidFines = vehicleId === null ? 0 : await deps.repo.unpaidFineCount(vehicleId);
+    const priorFines =
+      vehicleId === null
+        ? 0
+        : await deps.repo.countFinesSince(vehicleId, escalationWindowStart(at));
 
     let site: SiteWithTariff | null = null;
     if (input.siteId !== undefined) {
@@ -84,10 +116,16 @@ export function createInspectorService(deps: {
       const payable =
         site.tariff !== null && isPaidAt(site.tariff.paidWindows, kyivTime(at), holidays);
       if (!payable) verdict = "NOT_REQUIRED";
-      else verdict = sessions.some((s) => s.siteId === site!.siteId) ? "PAID" : "NOT_PAID";
+      else {
+        // only paid time counts: a session whose time has run out does not cover the car
+        const covered = sessions.some(
+          (s) => s.siteId === site!.siteId && s.paidUntil.getTime() > at.getTime(),
+        );
+        verdict = covered ? "PAID" : "NOT_PAID";
+      }
     } else {
       // Without a site the question is only "does this car have a running session".
-      verdict = sessions.length > 0 ? "PAID" : "NOT_PAID";
+      verdict = sessions.some((s) => s.paidUntil.getTime() > at.getTime()) ? "PAID" : "NOT_PAID";
     }
 
     return {
@@ -99,14 +137,37 @@ export function createInspectorService(deps: {
         siteId: s.siteId,
         siteName: s.siteName,
         startedAt: s.startedAt.toISOString(),
+        paidUntil: s.paidUntil.toISOString(),
+        expired: s.paidUntil.getTime() <= at.getTime(),
       })),
       unpaidFines,
+      priorFines,
+      nextFineUah: fineBaseAmount(priorFines),
       checkedAt: at.toISOString(),
     };
   }
 
   return {
     check,
+
+    async expired(siteId) {
+      const site = await deps.findSite(siteId);
+      if (!site) throw notFound("Майданчик");
+      const at = now();
+      // free parking has nothing to pay, so nothing can be overdue
+      const rows = site.tariff ? await deps.repo.expiredAtSite(siteId, at, EXPIRED_LIMIT) : [];
+      return {
+        site: { id: site.siteId, name: site.name },
+        cars: rows.map((row) => ({
+          sessionId: row.sessionId,
+          plate: deps.protector.decrypt(row.plateEnc),
+          startedAt: row.startedAt.toISOString(),
+          paidUntil: row.paidUntil.toISOString(),
+          overdueMin: Math.max(0, Math.floor((at.getTime() - row.paidUntil.getTime()) / 60_000)),
+          fined: row.fined,
+        })),
+      };
+    },
 
     async issueFine(inspectorId, { plate, siteId, note }) {
       // The server checks again: a fine needs a real violation at that moment.
@@ -126,13 +187,18 @@ export function createInspectorService(deps: {
         deps.protector.plateHash(result.plate),
         deps.protector.encrypt(result.plate),
       );
+      // The amount grows with the fines the car already has in the last 12 months.
+      const priorFines = await deps.repo.countFinesSince(
+        vehicleId,
+        escalationWindowStart(issuedAt),
+      );
       const fine = await deps.repo.createFine({
         vehicleId,
         inspectorId,
         siteId,
         issuedAt,
         dueAt: fineDueAt(issuedAt),
-        amountUah: DEFAULT_FINE_CONFIG.baseAmountUah,
+        amountUah: fineBaseAmount(priorFines),
         note: note?.trim() || null,
         since: new Date(issuedAt.getTime() - REPEAT_FINE_WINDOW_MS),
       });

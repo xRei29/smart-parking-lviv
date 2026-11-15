@@ -16,7 +16,17 @@ import { registerInspectorRoutes } from "./modules/inspector/routes.js";
 import type { InspectorService } from "./modules/inspector/service.js";
 import { registerPaymentsRoutes } from "./modules/payments/routes.js";
 import type { PaymentsService } from "./modules/payments/service.js";
+import type { AuditService } from "./modules/audit/audit.js";
+import type { TwoFactorService } from "./modules/auth/twoFactor.js";
+import { registerAnalyticsRoutes } from "./modules/analytics/routes.js";
+import type { AnalyticsService } from "./modules/analytics/service.js";
+import { registerNotificationsRoutes } from "./modules/notifications/routes.js";
+import type { NotificationsService } from "./modules/notifications/service.js";
+import { registerCardsRoutes } from "./modules/cards/routes.js";
+import type { CardsService } from "./modules/cards/service.js";
 import { registerSessionsRoutes } from "./modules/sessions/routes.js";
+import { registerOrdersRoutes } from "./modules/orders/routes.js";
+import type { OrdersService } from "./modules/orders/service.js";
 import type { SessionsService } from "./modules/sessions/service.js";
 import { registerVehiclesRoutes } from "./modules/vehicles/routes.js";
 import type { VehiclesService } from "./modules/vehicles/service.js";
@@ -43,6 +53,18 @@ export interface AppDeps {
   fines?: FinesService;
   /** Payments with idempotency; needs `auth`. */
   payments?: PaymentsService;
+  /** Two-factor sign-in settings of the staff; needs `auth`. */
+  twoFactor?: TwoFactorService;
+  /** The log of staff actions; needs `auth`. */
+  audit?: AuditService;
+  /** Revenue and hot spots for the administrator; needs `auth`. */
+  analytics?: AnalyticsService;
+  /** The bell: reminders and events of the driver; needs `auth`. */
+  notifications?: NotificationsService;
+  /** Buying parking time (prices an order, which is paid through `payments`); needs `auth`. */
+  orders?: OrdersService;
+  /** Saved cards; needs `auth` (and `payments` for autopay). */
+  cards?: CardsService;
   /** Parking sessions and quotes; needs `auth`. */
   sessions?: SessionsService;
   /** Garage of the driver; needs `auth`. */
@@ -79,12 +101,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   if (deps.auth) {
     const guards = await registerAuthRoutes(app, deps.auth, {
       secureCookies: deps.secureCookies ?? false,
+      ...(deps.twoFactor ? { twoFactor: deps.twoFactor } : {}),
+      ...(deps.audit ? { audit: deps.audit } : {}),
     });
     if (deps.vehicles) registerVehiclesRoutes(app, deps.vehicles, guards);
+    if (deps.cards) registerCardsRoutes(app, deps.cards, guards);
+    if (deps.analytics) registerAnalyticsRoutes(app, deps.analytics, guards);
+    if (deps.notifications) registerNotificationsRoutes(app, deps.notifications, guards);
     if (deps.sessions) registerSessionsRoutes(app, deps.sessions, guards);
+    if (deps.orders) registerOrdersRoutes(app, deps.orders, guards);
     if (deps.payments) registerPaymentsRoutes(app, deps.payments, guards);
-    if (deps.inspector) registerInspectorRoutes(app, deps.inspector, guards);
-    if (deps.admin) registerAdminRoutes(app, deps.admin, guards);
+    if (deps.inspector) registerInspectorRoutes(app, deps.inspector, guards, deps.audit);
+    if (deps.admin) registerAdminRoutes(app, deps.admin, guards, deps.audit);
     if (deps.fines && deps.payments) {
       registerFinesRoutes(app, deps.fines, deps.payments, guards);
     }

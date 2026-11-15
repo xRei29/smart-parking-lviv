@@ -1,4 +1,5 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Volume2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { RoleGate } from "../account/RoleGate";
@@ -6,14 +7,13 @@ import { errorKey } from "../account/errors";
 import { formatDateTime, formatTime } from "../account/format";
 import type { SiteFeature } from "../api";
 import { formatUah } from "../plan/format";
+import { ExpiredCars } from "./ExpiredCars";
 import { checkPlate, issueFine, type CheckResult, type IssuedFine } from "./staffApi";
 import { verdictView } from "./verdict";
 
-/** The fine amount is decided by the server; this is only shown on the confirm button. */
-const FINE_AMOUNT_UAH = 400;
-
 function InspectorContent({ site }: { site: SiteFeature | null }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
   const plateId = useId();
   const noteId = useId();
   const [plate, setPlate] = useState("");
@@ -34,7 +34,8 @@ function InspectorContent({ site }: { site: SiteFeature | null }) {
   useEffect(reset, [siteId]);
 
   const check = useMutation({
-    mutationFn: () => checkPlate(plate.trim(), siteId),
+    // a plate picked from the list is checked at once, before the field state is updated
+    mutationFn: (picked?: string) => checkPlate((picked ?? plate).trim(), siteId),
     onMutate: reset,
     onSuccess: setResult,
   });
@@ -52,6 +53,7 @@ function InspectorContent({ site }: { site: SiteFeature | null }) {
       setIssued(created);
       setConfirming(false);
       setNote("");
+      void queryClient.invalidateQueries({ queryKey: ["inspector", "expired"] });
     },
   });
 
@@ -62,7 +64,7 @@ function InspectorContent({ site }: { site: SiteFeature | null }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (plate.trim()) check.mutate();
+    if (plate.trim()) check.mutate(undefined);
   };
 
   const view = result ? verdictView(result.verdict) : null;
@@ -70,13 +72,23 @@ function InspectorContent({ site }: { site: SiteFeature | null }) {
 
   return (
     <>
-      <h2 className="mb-2 text-sm font-semibold">{t("inspector.title")}</h2>
+      <h1 className="mb-3 text-3xl font-extrabold tracking-tight">{t("inspector.title")}</h1>
 
       <p className="mb-2 text-sm">
         {site ? t("inspector.siteChosen", { name: site.properties.name }) : t("inspector.noSite")}
       </p>
 
-      <form onSubmit={submit}>
+      {siteId !== null && (
+        <ExpiredCars
+          siteId={siteId}
+          onPick={(picked) => {
+            setPlate(picked);
+            check.mutate(picked);
+          }}
+        />
+      )}
+
+      <form onSubmit={submit} className="mt-4">
         <label htmlFor={plateId} className="mb-1 block text-sm font-semibold">
           {t("inspector.plate")}
         </label>
@@ -118,6 +130,23 @@ function InspectorContent({ site }: { site: SiteFeature | null }) {
               {view.icon}
             </p>
             <p className="mt-1 text-2xl font-bold">{t(view.textKey)}</p>
+            {"speechSynthesis" in window && (
+              <button
+                type="button"
+                onClick={() => {
+                  const speech = new SpeechSynthesisUtterance(
+                    `${t(view.textKey)}. ${result.plate.split("").join(" ")}`,
+                  );
+                  speech.lang = i18n.language === "en" ? "en-US" : "uk-UA";
+                  window.speechSynthesis.cancel();
+                  window.speechSynthesis.speak(speech);
+                }}
+                className="mt-1 inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline"
+              >
+                <Volume2 aria-hidden="true" size={16} />
+                {t("a11y.speak")}
+              </button>
+            )}
             <p className="mt-1 text-lg font-semibold tracking-wide">{result.plate}</p>
             {result.site && <p className="text-sm">{result.site.name}</p>}
           </div>
@@ -127,6 +156,15 @@ function InspectorContent({ site }: { site: SiteFeature | null }) {
               {result.vehicleRegistered ? t("inspector.registered") : t("inspector.notRegistered")}
             </li>
             <li>{t("inspector.unpaidFines", { n: result.unpaidFines })}</li>
+            <li>{t("inspector.priorFines", { n: result.priorFines })}</li>
+            {result.verdict === "NOT_PAID" && (
+              <li className="font-semibold">
+                {t("inspector.nextFine", {
+                  amount: formatUah(result.nextFineUah),
+                  n: result.priorFines + 1,
+                })}
+              </li>
+            )}
             <li>
               {result.activeSessions.length === 0
                 ? t("inspector.noSessions")
@@ -171,7 +209,7 @@ function InspectorContent({ site }: { site: SiteFeature | null }) {
                       >
                         {fine.isPending
                           ? t("inspector.fineIssuing")
-                          : t("inspector.fineConfirm", { amount: formatUah(FINE_AMOUNT_UAH) })}
+                          : t("inspector.fineConfirm", { amount: formatUah(result.nextFineUah) })}
                       </button>
                       <button
                         type="button"

@@ -27,31 +27,25 @@ export interface SessionRow extends SiteWithTariff {
   startedAt: Date;
   stoppedAt: Date | null;
   status: "ACTIVE" | "COMPLETED";
+  /** The sum of everything paid for this session. */
   feeUah: number | null;
-  /** A successful payment exists for this session. */
-  paid: boolean;
+  /** The paid time ends at this moment; the car must leave or the session must be extended. */
+  paidUntil: Date | null;
 }
-
-export type CreateResult = { status: "created"; session: SessionRow } | { status: "busy" };
 
 export interface SessionsRepo {
   holidays(): Promise<string[]>;
   findSite(siteId: number): Promise<SiteWithTariff | null>;
   /** The given vehicle of the user, or the user's active one when `vehicleId` is omitted. */
   resolveVehicle(userId: number, vehicleId: number | undefined): Promise<number | null>;
-  /** `busy` when the vehicle already has an ACTIVE session. */
-  create(input: {
-    userId: number;
-    vehicleId: number;
-    siteId: number;
-    startedAt: Date;
-  }): Promise<CreateResult>;
   listActive(userId: number): Promise<SessionRow[]>;
   /** Completed sessions, newest first. */
   listCompleted(userId: number, limit: number): Promise<SessionRow[]>;
   get(id: number): Promise<SessionRow | null>;
   /** Completes an ACTIVE session; null if it is not active (already stopped). */
-  complete(id: number, stoppedAt: Date, feeUah: number): Promise<SessionRow | null>;
+  complete(id: number, stoppedAt: Date): Promise<SessionRow | null>;
+  /** Completes the user's sessions whose paid time ended before `cutoff` (the car has left). */
+  closeExpired(userId: number, cutoff: Date): Promise<void>;
 }
 
 interface RawSession {
@@ -72,7 +66,7 @@ interface RawSession {
   stopped_at: Date | null;
   status: "ACTIVE" | "COMPLETED";
   fee_uah: string | null;
-  paid: boolean;
+  paid_until: Date | null;
 }
 
 function toTariff(r: {
@@ -105,7 +99,7 @@ const toSession = (r: RawSession): SessionRow => ({
   stoppedAt: r.stopped_at,
   status: r.status,
   feeUah: r.fee_uah === null ? null : Number(r.fee_uah),
-  paid: r.paid,
+  paidUntil: r.paid_until,
 });
 
 // Session + vehicle plate + site + tariff in one row.
@@ -115,10 +109,7 @@ const SELECT_SESSION = sql`
          z.code AS zone, z.name AS zone_name,
          t.rate_uah_per_hour AS rate, t.billing_step_min AS step, t.paid_windows,
          t.max_stay_min AS max_stay,
-         ps.started_at, ps.stopped_at, ps.status, ps.fee_uah,
-         EXISTS (SELECT 1 FROM payments p
-                 WHERE p.target_type = 'session' AND p.target_id = ps.id
-                   AND p.status = 'SUCCEEDED') AS paid
+         ps.started_at, ps.stopped_at, ps.status, ps.fee_uah, ps.paid_until
   FROM parking_sessions ps
   JOIN vehicles v ON v.id = ps.vehicle_id
   JOIN parking_sites s ON s.id = ps.site_id
@@ -183,17 +174,6 @@ export function createSessionsRepo(db: Kysely<Database>): SessionsRepo {
       return result.rows[0] ? Number(result.rows[0].id) : null;
     },
 
-    async create({ userId, vehicleId, siteId, startedAt }) {
-      // The partial UNIQUE index decides a race of two starts: only one row can be inserted.
-      const inserted = await sql<{ id: string }>`
-        INSERT INTO parking_sessions (user_id, vehicle_id, site_id, started_at, status)
-        VALUES (${userId}, ${vehicleId}, ${siteId}, ${startedAt}, 'ACTIVE')
-        ON CONFLICT DO NOTHING RETURNING id::text AS id`.execute(db);
-      const id = inserted.rows[0]?.id;
-      if (!id) return { status: "busy" };
-      return { status: "created", session: (await load(Number(id)))! };
-    },
-
     async listActive(userId) {
       const result = await sql<RawSession>`
         ${SELECT_SESSION} WHERE ps.user_id = ${userId} AND ps.status = 'ACTIVE'
@@ -210,12 +190,19 @@ export function createSessionsRepo(db: Kysely<Database>): SessionsRepo {
 
     get: load,
 
-    async complete(id, stoppedAt, feeUah) {
+    async complete(id, stoppedAt) {
       const updated = await sql<{ id: string }>`
         UPDATE parking_sessions
-        SET status = 'COMPLETED', stopped_at = ${stoppedAt}, fee_uah = ${feeUah}
+        SET status = 'COMPLETED', stopped_at = GREATEST(started_at, ${stoppedAt})
         WHERE id = ${id} AND status = 'ACTIVE' RETURNING id::text AS id`.execute(db);
       return updated.rows[0] ? load(id) : null;
+    },
+
+    async closeExpired(userId, cutoff) {
+      await sql`
+        UPDATE parking_sessions
+        SET status = 'COMPLETED', stopped_at = GREATEST(started_at, paid_until)
+        WHERE user_id = ${userId} AND status = 'ACTIVE' AND paid_until < ${cutoff}`.execute(db);
     },
   };
 }

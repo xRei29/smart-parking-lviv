@@ -1,7 +1,9 @@
 import { useTranslation } from "react-i18next";
 import type { Plan, PlanLabel, PlanResponse } from "../api";
 import { formatDuration, formatUah, planSummary, planTitle } from "./format";
-import { StartSessionButton } from "../account/StartSessionButton";
+import { ParkingOrder } from "../account/ParkingOrder";
+import { mapColors } from "../map/layers";
+import { useTheme } from "../theme/ThemeProvider";
 import { groupColor } from "./routes";
 
 interface Props {
@@ -61,6 +63,7 @@ function PlanCard({
   onSelect: () => void;
 }) {
   const { t } = useTranslation();
+  const theme = useTheme().resolved;
   return (
     <div
       className={`rounded-card border p-3 ${selected ? "border-2 border-accent" : "border-line"}`}
@@ -86,8 +89,11 @@ function PlanCard({
               <p className="flex items-start gap-2 text-sm font-medium">
                 <span
                   aria-hidden="true"
-                  className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-xs font-bold text-white"
-                  style={{ backgroundColor: groupColor(index) }}
+                  className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-xs font-bold"
+                  style={{
+                    backgroundColor: groupColor(index, theme),
+                    color: mapColors(theme).parkingMarkerText,
+                  }}
                 >
                   P
                 </span>
@@ -108,7 +114,11 @@ function PlanCard({
                   <li key={line}>{line}</li>
                 ))}
               </ul>
-              {group.parking.zone !== null && <StartSessionButton siteId={group.parking.siteId} />}
+              {group.parking.zone !== null && (
+                <div className="mt-3 border-t border-line pt-3">
+                  <ParkingOrder siteId={group.parking.siteId} />
+                </div>
+              )}
             </li>
           ))}
         </ol>

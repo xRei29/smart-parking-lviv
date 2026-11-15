@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { fetchZones } from "../api";
-import { useIsDesktop } from "../hooks/useIsDesktop";
-import { FREE_COLOR, NO_DATA_COLOR, OCCUPANCY_STOPS, type ColorMode } from "./layers";
+import { useTheme } from "../theme/ThemeProvider";
+import { mapColors, OCCUPANCY_STOPS, type ColorMode } from "./layers";
 
 /** Gradient bar and labels: low = free places, high = almost full. */
 function OccupancyLegend() {
   const { t } = useTranslation();
+  const colors = mapColors(useTheme().resolved);
   const gradient = `linear-gradient(to right, ${OCCUPANCY_STOPS.map(
     ([at, color]) => `${color} ${at * 100}%`,
   ).join(", ")})`;
@@ -25,7 +26,7 @@ function OccupancyLegend() {
         <span
           aria-hidden="true"
           className="inline-block h-1.5 w-8 rounded-full"
-          style={{ background: NO_DATA_COLOR }}
+          style={{ background: colors.noData }}
         />
         {t("legend.occupancyNone")}
       </p>
@@ -35,6 +36,7 @@ function OccupancyLegend() {
 
 function ZoneLegend() {
   const { t } = useTranslation();
+  const colors = mapColors(useTheme().resolved);
   const zones = useQuery({ queryKey: ["zones"], queryFn: fetchZones, staleTime: 5 * 60_000 });
 
   return (
@@ -56,7 +58,7 @@ function ZoneLegend() {
           <span
             aria-hidden="true"
             className="inline-block h-0 w-8 shrink-0 border-t-[3px] border-dashed"
-            style={{ borderColor: FREE_COLOR }}
+            style={{ borderColor: colors.free }}
           />
           <span>
             {t("legend.free")} ({t("legend.freeHint")})
@@ -68,24 +70,16 @@ function ZoneLegend() {
   );
 }
 
-/**
- * Legend: every zone has a color AND a text label with its price, so color is not the only signal.
- * On phones it is collapsed by default to leave room for the map.
- */
+/** Legend: every zone has a color AND a text label with its price, so color is not the only signal. */
 export function Legend({ colorMode }: { colorMode: ColorMode }) {
   const { t } = useTranslation();
-  const isDesktop = useIsDesktop();
   const title = colorMode === "occupancy" ? t("legend.occupancyTitle") : t("legend.title");
 
   return (
-    <details open={isDesktop} className="mt-1">
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">
-        {title}
-      </summary>
-      <div className="pb-1 pt-1">
-        {colorMode === "occupancy" ? <OccupancyLegend /> : <ZoneLegend />}
-        <p className="mt-2 text-xs text-ink-muted">{t("legend.cluster")}</p>
-      </div>
-    </details>
+    <div className="pt-1">
+      <p className="eyebrow mb-2">{title}</p>
+      {colorMode === "occupancy" ? <OccupancyLegend /> : <ZoneLegend />}
+      <p className="mt-3 text-xs text-ink-muted">{t("legend.cluster")}</p>
+    </div>
   );
 }

@@ -17,6 +17,7 @@
     "typecheck": "pnpm -r typecheck",
     "db:migrate": "pnpm --filter @smart-parking/api db:migrate",
     "db:seed": "pnpm --filter @smart-parking/api db:seed",
+    "db:seed-demo": "pnpm --filter @smart-parking/api db:seed-demo",
     "osrm:prepare": "node infra/osrm/prepare.mjs",
     "zones:extract": "pnpm --filter @smart-parking/zones extract",
     "zones:centers": "pnpm --filter @smart-parking/zones centers",

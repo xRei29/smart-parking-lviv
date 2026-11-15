@@ -19,7 +19,7 @@ import { groupColor, routeCollection, type Bounds } from "../plan/routes";
 import type { PlannerStop } from "../plan/stops";
 import { requestBbox } from "./bbox";
 import {
-  averageOccupancyColor,
+  averageOccupancyColorFor,
   CLUSTER_ZOOM,
   clusterProperties,
   dominantZoneColor,
@@ -28,6 +28,8 @@ import {
 import {
   CLICKABLE_LAYERS,
   colorExpression,
+  mapColors,
+  type MapColors,
   hasOccupancy,
   isLine,
   isLineOrPolygon,
@@ -38,9 +40,9 @@ import {
   isSelected,
   lineWidth,
   occupancyLabel,
-  SELECTED_COLOR,
   type ColorMode,
 } from "./layers";
+import { useTheme } from "../theme/ThemeProvider";
 import { loadMapStyle } from "./mapStyle";
 
 /** Center of Lviv (Rynok square). */
@@ -48,7 +50,6 @@ const START_VIEW = { longitude: 24.0315, latitude: 49.8419, zoom: 13 };
 const EMPTY: SitesResponse["features"] = [];
 /** Created once: a new import() on every render would restart the map. */
 const MAPLIBRE = import("maplibre-gl");
-const STOP_COLOR = "#dc2626";
 
 export interface MapStatus {
   loading: boolean;
@@ -73,6 +74,8 @@ export interface FitRequest {
 }
 
 interface Props {
+  /** Where the zoom buttons are (the map page moves them out from under its side card). */
+  controls?: "top-right" | "bottom-left";
   colorMode: ColorMode;
   selected: SiteFeature | null;
   onSelect: (site: SiteFeature | null) => void;
@@ -93,11 +96,13 @@ function StopMarker({
   stop,
   number,
   label,
+  colors,
   onMove,
 }: {
   stop: PlannerStop;
   number: number;
   label: string;
+  colors: MapColors;
   onMove: (lat: number, lng: number) => void;
 }) {
   return (
@@ -111,11 +116,18 @@ function StopMarker({
       <svg role="img" aria-label={label} width="34" height="44" viewBox="0 0 34 44">
         <path
           d="M17 1C8.7 1 2 7.5 2 15.6 2 26.5 17 43 17 43s15-16.5 15-27.4C32 7.5 25.3 1 17 1z"
-          fill={STOP_COLOR}
-          stroke="#ffffff"
+          fill={colors.stopPin}
+          stroke={colors.markerStroke}
           strokeWidth="2.5"
         />
-        <text x="17" y="21" textAnchor="middle" fontSize="14" fontWeight="700" fill="#ffffff">
+        <text
+          x="17"
+          y="21"
+          textAnchor="middle"
+          fontSize="14"
+          fontWeight="700"
+          fill={colors.stopPinText}
+        >
           {number}
         </text>
       </svg>
@@ -126,11 +138,13 @@ function StopMarker({
 /** Where to park: a colored square with "P" (the color matches the route and the card). */
 function ParkingMarker({
   color,
+  colors,
   label,
   lat,
   lng,
 }: {
   color: string;
+  colors: MapColors;
   label: string;
   lat: number;
   lng: number;
@@ -140,8 +154,12 @@ function ParkingMarker({
       <div
         role="img"
         aria-label={label}
-        style={{ backgroundColor: color }}
-        className="flex h-8 w-8 items-center justify-center rounded-lg border-2 border-white text-base font-bold text-white shadow-md"
+        style={{
+          backgroundColor: color,
+          borderColor: colors.markerStroke,
+          color: colors.parkingMarkerText,
+        }}
+        className="flex h-8 w-8 items-center justify-center rounded-lg border-2 text-base font-bold shadow-md"
       >
         P
       </div>
@@ -150,6 +168,7 @@ function ParkingMarker({
 }
 
 export function MapView({
+  controls = "top-right",
   colorMode,
   selected,
   onSelect,
@@ -164,7 +183,15 @@ export function MapView({
 }: Props) {
   const { t } = useTranslation();
   const mapRef = useRef<MapRef>(null);
-  const style = useQuery({ queryKey: ["map-style"], queryFn: loadMapStyle, staleTime: Infinity });
+  const { resolved: theme } = useTheme();
+  const colors = mapColors(theme);
+  // The previous style stays on screen while the other theme's style loads: no blank map.
+  const style = useQuery({
+    queryKey: ["map-style", theme],
+    queryFn: () => loadMapStyle(theme),
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
   const zones = useQuery({ queryKey: ["zones"], queryFn: fetchZones, staleTime: 5 * 60_000 });
   const [bbox, setBbox] = useState<string | null>(null);
   const [hovering, setHovering] = useState(false);
@@ -192,12 +219,15 @@ export function MapView({
 
   const features = sites.data?.features ?? EMPTY;
   const points = useMemo(() => toPointCollection(features), [features]);
-  const routes = useMemo(() => routeCollection(plan), [plan]);
+  const routes = useMemo(() => routeCollection(plan, theme), [plan, theme]);
   const zoneList = useMemo(() => zones.data ?? [], [zones.data]);
   const counters = useMemo(() => clusterProperties(zoneList.map((z) => z.code)), [zoneList]);
   const ringColor = useMemo(
-    () => (colorMode === "occupancy" ? averageOccupancyColor : dominantZoneColor(zoneList)),
-    [colorMode, zoneList],
+    () =>
+      colorMode === "occupancy"
+        ? averageOccupancyColorFor(colors.noData)
+        : dominantZoneColor(zoneList, colors.free),
+    [colorMode, zoneList, colors.noData, colors.free],
   );
 
   // Only plain values go into the effect dependencies, so it runs when something really changes.
@@ -284,7 +314,7 @@ export function MapView({
   }
   if (!style.data) return <div className="h-full bg-surface-muted" aria-busy="true" />;
 
-  const color = colorExpression(colorMode);
+  const color = colorExpression(colorMode, theme);
   const selectedFilter = isSelected(selected?.properties.id ?? null);
 
   return (
@@ -312,12 +342,8 @@ export function MapView({
       attributionControl={false}
       style={{ width: "100%", height: "100%" }}
     >
-      <NavigationControl position="top-right" showCompass={false} />
-      <AttributionControl
-        position={isDesktop ? "bottom-right" : "top-left"}
-        compact
-        customAttribution={[t("attribution.lots")]}
-      />
+      <NavigationControl position={controls} showCompass={false} />
+      <AttributionControl position="bottom-right" compact />
 
       {/* Low zoom: one point per site, grouped into clusters (number + ring color). */}
       <Source
@@ -335,7 +361,7 @@ export function MapView({
           maxzoom={CLUSTER_ZOOM}
           filter={["has", "point_count"]}
           paint={{
-            "circle-color": "#ffffff",
+            "circle-color": colors.clusterFill,
             "circle-radius": ["step", ["get", "point_count"], 16, 10, 20, 50, 26, 150, 32],
             "circle-stroke-color": ringColor,
             "circle-stroke-width": 6,
@@ -352,7 +378,11 @@ export function MapView({
             "text-size": 13,
             "text-allow-overlap": true,
           }}
-          paint={{ "text-color": "#111827" }}
+          paint={{
+            "text-color": colors.labelText,
+            "text-halo-color": colors.clusterFill,
+            "text-halo-width": 1,
+          }}
         />
         <Layer
           id="cluster-single"
@@ -362,7 +392,7 @@ export function MapView({
           paint={{
             "circle-color": color,
             "circle-radius": 7,
-            "circle-stroke-color": "#ffffff",
+            "circle-stroke-color": colors.markerStroke,
             "circle-stroke-width": 2,
           }}
         />
@@ -405,7 +435,7 @@ export function MapView({
           minzoom={CLUSTER_ZOOM}
           filter={["all", isLine, isOfficial]}
           layout={{ "line-cap": "round", "line-join": "round" }}
-          paint={{ "line-color": "#ffffff", "line-width": lineWidth(1.9) }}
+          paint={{ "line-color": colors.casing, "line-width": lineWidth(1.9) }}
         />
         <Layer
           id="sites-lines"
@@ -423,7 +453,7 @@ export function MapView({
           paint={{
             "circle-color": color,
             "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 3, 16, 7],
-            "circle-stroke-color": "#ffffff",
+            "circle-stroke-color": colors.markerStroke,
             "circle-stroke-width": 1.5,
           }}
         />
@@ -450,8 +480,8 @@ export function MapView({
               "text-allow-overlap": false,
             }}
             paint={{
-              "text-color": "#111827",
-              "text-halo-color": "#ffffff",
+              "text-color": colors.labelText,
+              "text-halo-color": colors.labelHalo,
               "text-halo-width": 2,
             }}
           />
@@ -462,23 +492,23 @@ export function MapView({
           type="line"
           filter={["all", isLineOrPolygon, selectedFilter]}
           layout={{ "line-cap": "round", "line-join": "round" }}
-          paint={{ "line-color": "#ffffff", "line-width": 14 }}
+          paint={{ "line-color": colors.casing, "line-width": 14 }}
         />
         <Layer
           id="selected-line"
           type="line"
           filter={["all", isLineOrPolygon, selectedFilter]}
           layout={{ "line-cap": "round", "line-join": "round" }}
-          paint={{ "line-color": SELECTED_COLOR, "line-width": 9 }}
+          paint={{ "line-color": colors.selected, "line-width": 9 }}
         />
         <Layer
           id="selected-point"
           type="circle"
           filter={["all", isPoint, selectedFilter]}
           paint={{
-            "circle-color": SELECTED_COLOR,
+            "circle-color": colors.selected,
             "circle-radius": 11,
-            "circle-stroke-color": "#ffffff",
+            "circle-stroke-color": colors.markerStroke,
             "circle-stroke-width": 3,
           }}
         />
@@ -490,7 +520,7 @@ export function MapView({
           id="plan-routes-casing"
           type="line"
           layout={{ "line-cap": "round", "line-join": "round" }}
-          paint={{ "line-color": "#ffffff", "line-width": 8 }}
+          paint={{ "line-color": colors.casing, "line-width": 8 }}
         />
         <Layer
           id="plan-routes-line"
@@ -503,7 +533,8 @@ export function MapView({
       {plan?.groups.map((group, index) => (
         <ParkingMarker
           key={`${group.parking.siteId}:${index}`}
-          color={groupColor(index)}
+          color={groupColor(index, theme)}
+          colors={colors}
           label={t("plan.parking", { n: index + 1, name: group.parking.name })}
           lat={group.parking.lat}
           lng={group.parking.lng}
@@ -515,6 +546,7 @@ export function MapView({
           key={stop.id}
           stop={stop}
           number={index + 1}
+          colors={colors}
           label={t("planner.pinLabel", { n: index + 1, label: stop.label })}
           onMove={(lat, lng) => onStopMove(stop.id, lat, lng)}
         />

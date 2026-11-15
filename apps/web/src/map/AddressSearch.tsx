@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Search } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchGeocode, type Place } from "../api";
@@ -8,6 +9,8 @@ const MIN_CHARS = 3;
 
 interface Props {
   onPick: (place: Place) => void;
+  /** "pill": the rounded glass bar on top of the map; "field": a plain field inside a panel. */
+  variant?: "field" | "pill";
 }
 
 /**
@@ -15,13 +18,14 @@ interface Props {
  * with the mouse, or press Enter for the first result. If the search service is down, the
  * message tells the user to drop a pin on the map instead.
  */
-export function AddressSearch({ onPick }: Props) {
+export function AddressSearch({ onPick, variant = "field" }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const term = useDebounced(text.trim());
   const inputId = useId();
   const listId = useId();
   const enabled = term.length >= MIN_CHARS;
+  const pill = variant === "pill";
 
   const search = useQuery({
     queryKey: ["geocode", term],
@@ -45,34 +49,60 @@ export function AddressSearch({ onPick }: Props) {
   };
 
   return (
-    <div>
-      <label htmlFor={inputId} className="mb-1 block text-sm font-semibold">
+    <div className={pill ? "relative w-full" : ""}>
+      <label htmlFor={inputId} className={pill ? "sr-only" : "mb-1 block text-sm font-semibold"}>
         {t("search.title")}
       </label>
-      <input
-        id={inputId}
-        type="search"
-        autoComplete="off"
-        value={text}
-        placeholder={t("search.placeholder")}
-        aria-label={t("search.label")}
-        aria-controls={listId}
-        aria-expanded={results.length > 0}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && results[0]) pick(results[0]);
-          if (event.key === "Escape") setText("");
-        }}
-        className="min-h-11 w-full rounded-card border border-line bg-surface px-3 text-base text-ink"
-      />
-      <p role="status" aria-live="polite" className="mt-1 text-sm text-ink-muted">
+      <div className="relative">
+        {pill && (
+          <Search
+            aria-hidden="true"
+            size={18}
+            className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-ink-muted"
+          />
+        )}
+        <input
+          id={inputId}
+          type="search"
+          autoComplete="off"
+          value={text}
+          placeholder={t("search.placeholder")}
+          aria-label={t("search.label")}
+          aria-controls={listId}
+          aria-expanded={results.length > 0}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && results[0]) pick(results[0]);
+            if (event.key === "Escape") setText("");
+          }}
+          className={
+            pill
+              ? "min-h-12 w-full rounded-full border border-line bg-surface/90 pl-11 pr-4 text-base text-ink shadow-panel backdrop-blur placeholder:text-ink-muted"
+              : "min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-base text-ink placeholder:text-ink-muted"
+          }
+        />
+      </div>
+      <p
+        role="status"
+        aria-live="polite"
+        className={pill ? "sr-only" : "mt-1 text-sm text-ink-muted"}
+      >
         {message}
       </p>
+      {pill && message && results.length === 0 && (
+        <p className="absolute left-0 right-0 top-14 rounded-control border border-line bg-surface/95 px-4 py-2 text-sm text-ink-muted shadow-panel backdrop-blur">
+          {message}
+        </p>
+      )}
       {results.length > 0 && (
         <ul
           id={listId}
           aria-label={t("search.results")}
-          className="mt-1 overflow-hidden rounded-card border border-line"
+          className={
+            pill
+              ? "absolute left-0 right-0 top-14 z-30 overflow-hidden rounded-card border border-line bg-surface/95 shadow-panel backdrop-blur"
+              : "mt-1 overflow-hidden rounded-control border border-line"
+          }
         >
           {results.map((place) => (
             <li
@@ -82,7 +112,7 @@ export function AddressSearch({ onPick }: Props) {
               <button
                 type="button"
                 onClick={() => pick(place)}
-                className="w-full px-3 py-2 text-left text-sm hover:bg-surface-muted"
+                className="w-full px-4 py-2 text-left text-sm hover:bg-surface-muted"
               >
                 {place.label}
               </button>

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import type { AuditService } from "../audit/audit.js";
 import type { createGuards } from "../auth/guard.js";
 import type { AdminService } from "./service.js";
 
@@ -46,6 +47,7 @@ export function registerAdminRoutes(
   app: FastifyInstance,
   service: AdminService,
   guards: ReturnType<typeof createGuards>,
+  audit?: AuditService,
 ): void {
   const adminOnly = { preHandler: guards.requireAuth("admin") };
 
@@ -54,7 +56,15 @@ export function registerAdminRoutes(
   app.put("/admin/tariffs/:id", adminOnly, async (request) => {
     const { id } = idParams.parse(request.params);
     const change = tariffBody.parse(request.body);
-    return { tariff: await service.updateTariff(id, change) };
+    const tariff = await service.updateTariff(id, change);
+    void audit?.record({
+      actorId: request.user!.id,
+      actorRole: "admin",
+      action: "tariff.update",
+      target: String(id),
+      detail: { rateUahPerHour: change.rateUahPerHour },
+    });
+    return { tariff };
   });
 
   app.get("/admin/holidays", adminOnly, async (request) => {
@@ -64,14 +74,36 @@ export function registerAdminRoutes(
 
   app.post("/admin/holidays", adminOnly, async (request, reply) => {
     const body = holidayBody.parse(request.body);
-    return reply.code(201).send({ holiday: await service.addHoliday(body) });
+    const holiday = await service.addHoliday(body);
+    void audit?.record({
+      actorId: request.user!.id,
+      actorRole: "admin",
+      action: "holiday.add",
+      target: body.date,
+      detail: { name: body.name },
+    });
+    return reply.code(201).send({ holiday });
   });
 
   app.delete("/admin/holidays/:date", adminOnly, async (request, reply) => {
     const { date } = dateParams.parse(request.params);
     await service.removeHoliday(date);
+    void audit?.record({
+      actorId: request.user!.id,
+      actorRole: "admin",
+      action: "holiday.remove",
+      target: date,
+    });
     return reply.code(204).send();
   });
 
   app.get("/admin/stats", adminOnly, async () => service.stats());
+
+  // The log of what staff did (newest first).
+  app.get("/admin/audit", adminOnly, async (request) => {
+    const { limit } = z
+      .object({ limit: z.coerce.number().int().min(1).max(200).default(100) })
+      .parse(request.query);
+    return { entries: audit ? await audit.list(limit) : [] };
+  });
 }

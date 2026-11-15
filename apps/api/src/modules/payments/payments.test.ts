@@ -5,6 +5,7 @@ import { createDb } from "../../db/client.js";
 import type { AuthService, AuthUser } from "../auth/service.js";
 import {
   DECLINED_TOKEN,
+  INSUFFICIENT_TOKEN,
   FakePaymentGateway,
   type ChargeRequest,
   type ChargeResult,
@@ -68,6 +69,8 @@ function memoryRepo(
       const payment: PaymentRow = {
         id: payments.length + 1,
         ...input,
+        cardBrand: input.cardBrand ?? null,
+        cardLast4: input.cardLast4 ?? null,
         status: "PENDING",
         providerRef: null,
         failureReason: null,
@@ -110,6 +113,47 @@ function setup(gateway: PaymentGateway = new CountingGateway()) {
 }
 
 const session1 = { targetType: "session" as const, targetId: 1 };
+
+describe("paying with a saved card", () => {
+  const saved = { 7: { token: "tok_saved", brand: "visa", last4: "4242" } } as const;
+  const withCards = () => {
+    const gateway = new CountingGateway();
+    const { repo } = memoryRepo(Object.fromEntries([completed(1, 1, 100)]));
+    const service = createPaymentsService({
+      repo,
+      gateway,
+      cards: {
+        resolve: async (userId, id) => {
+          const card = userId === 1 ? saved[id as 7] : undefined;
+          if (!card) throw Object.assign(new Error("not found"), { statusCode: 404 });
+          return card;
+        },
+      },
+    });
+    return { service, gateway };
+  };
+
+  it("takes the token, brand and last 4 digits from the card, not from the request", async () => {
+    const { service, gateway } = withCards();
+    const { payment } = await service.pay(1, { ...session1, savedCardId: 7 }, "key-saved-0001");
+    expect(payment).toMatchObject({ status: "SUCCEEDED", cardBrand: "visa", cardLast4: "4242" });
+    expect(gateway.charges[0]!.cardToken).toBe("tok_saved");
+  });
+
+  it("refuses a card that is not the driver's own", async () => {
+    const { service } = withCards();
+    await expect(
+      service.pay(2, { ...session1, savedCardId: 7 }, "key-saved-0002"),
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("does not support saved cards without the cards dependency", async () => {
+    const { service } = setup();
+    await expect(
+      service.pay(1, { ...session1, savedCardId: 7 }, "key-saved-0003"),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
 
 describe("paying for a session", () => {
   it("charges the server-side amount once and stores the result", async () => {
@@ -154,6 +198,32 @@ describe("paying for a session", () => {
     await service.pay(1, session1, "shared-key-0001");
     const other = await service.pay(2, { targetType: "session", targetId: 3 }, "shared-key-0001");
     expect(other.replay).toBe(false);
+  });
+
+  it("remembers only the brand and the last 4 digits, and numbers the receipt", async () => {
+    const { service } = setup();
+    const { payment } = await service.pay(
+      1,
+      { ...session1, cardToken: "tok_ok", cardBrand: "visa", cardLast4: "4242" },
+      "key-card-0001",
+    );
+    expect(payment).toMatchObject({
+      status: "SUCCEEDED",
+      cardBrand: "visa",
+      cardLast4: "4242",
+      receiptNo: "SP-2026-000001",
+    });
+    expect(JSON.stringify(payment)).not.toContain("tok_ok");
+  });
+
+  it("explains a card with no money on it", async () => {
+    const { service } = setup();
+    const { payment } = await service.pay(
+      1,
+      { ...session1, cardToken: INSUFFICIENT_TOKEN },
+      "key-card-0002",
+    );
+    expect(payment).toMatchObject({ status: "FAILED", failureReason: "insufficient_funds" });
   });
 
   it("a declined card fails once, is replayed as failed, and a new key can retry", async () => {
@@ -252,6 +322,15 @@ describe("payments API", () => {
   const auth: AuthService = {
     authenticate: async (token) => users[token] ?? null,
     demoLogin: async () => {
+      throw new Error("not used");
+    },
+    verifyTwoFactor: async () => {
+      throw new Error("not used");
+    },
+    register: async () => {
+      throw new Error("not used");
+    },
+    passwordLogin: async () => {
       throw new Error("not used");
     },
     refresh: async () => {

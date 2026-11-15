@@ -1,32 +1,24 @@
-import type { SiteFeature } from "../api";
+import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { QuotePreview } from "../account/QuotePreview";
-import { StartSessionButton } from "../account/StartSessionButton";
-import {
-  capacityNote,
-  disabledSourceNote,
-  formatPercent,
-  occupancyLevel,
-  paidNowText,
-  priceText,
-  siteTitle,
-} from "./siteInfo";
+import { ParkingOrder } from "../account/ParkingOrder";
+import type { SiteFeature } from "../api";
+import { formatPercent, occupancyLevel, paidNowText, siteTitle } from "./siteInfo";
 
 interface Props {
   site: SiteFeature;
   onClose: () => void;
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-3 border-b border-line py-1.5 text-sm last:border-0">
-      <dt className="text-ink-muted">{label}</dt>
-      <dd className="text-right font-medium">{children}</dd>
+    <div>
+      <dt className="eyebrow">{label}</dt>
+      <dd className="mt-0.5 text-sm font-semibold tabular leading-tight">{children}</dd>
     </div>
   );
 }
 
-/** Details of the selected site: name, zone and tariff, places, simulated occupancy. */
+/** The card of the selected site: price first, then how busy it is, then the facts. */
 export function SiteDetails({ site, onClose }: Props) {
   const { t } = useTranslation();
   const p = site.properties;
@@ -34,84 +26,92 @@ export function SiteDetails({ site, onClose }: Props) {
   const percent = formatPercent(p.occupancy);
   const level = occupancyLevel(p.occupancy);
   const paidNow = paidNowText(p);
+  const paid = p.zone !== null;
 
   return (
-    <section
-      aria-labelledby="site-title"
-      className="mb-4 rounded-card border-2 border-accent bg-surface-muted p-3"
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h2 id="site-title" className="text-base font-bold leading-snug">
+    <section aria-labelledby="site-title" className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="eyebrow flex items-center gap-2">
+            {paid ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2 w-2 rounded-full"
+                  style={{ background: p.color ?? undefined }}
+                />
+                {p.zoneName}
+              </>
+            ) : (
+              t("site.free")
+            )}
+          </p>
+          <h2 id="site-title" className="mt-0.5 text-lg font-bold leading-snug">
             {title}
           </h2>
           {subtitle && <p className="text-sm text-ink-muted">{subtitle}</p>}
-          <p className="mt-0.5 text-xs text-ink-muted">
-            {p.source === "real" ? t("site.sourceOfficial") : t("site.sourceOsm")}
-          </p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label={t("site.close")}
-          className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-card text-xl"
+          className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted"
         >
-          ×
+          <X aria-hidden="true" size={20} />
         </button>
       </div>
 
-      <dl className="mt-2">
-        <Row label={t("site.zone")}>
-          {p.zone === null ? (
-            t("site.free")
-          ) : (
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="inline-block h-3 w-3 rounded-full"
-                style={{ background: p.color ?? undefined }}
-              />
-              {p.zoneName}
+      <div className="flex items-baseline justify-between gap-3 border-y border-line py-2">
+        <p className="font-display text-2xl font-extrabold tabular">
+          {p.rateUahPerHour === null
+            ? t("site.free")
+            : t("legend.perHour", { rate: p.rateUahPerHour })}
+        </p>
+        {paidNow && <p className="text-sm text-ink-muted">{paidNow}</p>}
+      </div>
+
+      {percent && (
+        <div>
+          <p className="flex items-baseline justify-between gap-2 text-xs">
+            <span className="eyebrow">{t("site.occupancy")}</span>
+            <span className="font-semibold tabular">
+              {percent}
+              {level && <span className="ml-1.5 font-normal text-ink-muted">{level}</span>}
             </span>
-          )}
-        </Row>
-        <Row label={t("site.tariff")}>
-          {priceText(p.rateUahPerHour)}
-          {paidNow && <div className="text-xs font-normal text-ink-muted">{paidNow}</div>}
-        </Row>
-        {p.scheduleText && <Row label={t("site.schedule")}>{p.scheduleText}</Row>}
-        <Row label={t("site.capacity")}>
-          {p.capacity}
-          <div className="text-xs font-normal text-ink-muted">{capacityNote(p.quality)}</div>
-        </Row>
-        <Row label={t("site.disabled")}>
-          {p.capacityDisabled}
-          <div className="text-xs font-normal text-ink-muted">
-            {disabledSourceNote(p.sourceDisabled)}
-          </div>
-        </Row>
-        {p.evPlaces > 0 && <Row label={t("site.ev")}>{p.evPlaces}</Row>}
-        <Row label={t("site.occupancy")}>
-          {percent ?? t("site.noOccupancy")}
-          {level && <div className="text-xs font-normal">{level}</div>}
-          {percent && (
+          </p>
+          <div
+            role="img"
+            aria-label={percent}
+            className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-line"
+          >
             <div
-              role="img"
-              aria-label={`${percent}`}
-              className="mt-1 h-2 w-28 overflow-hidden rounded-full bg-line"
-            >
-              <div className="h-full bg-accent" style={{ width: percent }} />
-            </div>
-          )}
-          <div className="text-xs font-normal text-ink-muted">{t("site.occupancyDemo")}</div>
-        </Row>
+              className="h-full rounded-full bg-accent transition-[width] duration-500"
+              style={{ width: percent }}
+            />
+          </div>
+        </div>
+      )}
+
+      <dl className="grid grid-cols-3 gap-x-3 gap-y-1 text-xs">
+        <Fact label={t("site.capacity")}>{p.capacity}</Fact>
+        <Fact label={t("site.disabled")}>{p.capacityDisabled}</Fact>
+        {p.evPlaces > 0 ? (
+          <Fact label={t("site.ev")}>{p.evPlaces}</Fact>
+        ) : (
+          p.scheduleText && <Fact label={t("site.schedule")}>{p.scheduleText}</Fact>
+        )}
       </dl>
+      {p.evPlaces > 0 && p.scheduleText && (
+        <p className="-mt-1 text-xs text-ink-muted">
+          {t("site.schedule")}: {p.scheduleText}
+        </p>
+      )}
+
       {/* A parking session makes sense only where there is a tariff. */}
-      {p.zone !== null && (
-        <>
-          <QuotePreview siteId={p.id} />
-          <StartSessionButton siteId={p.id} />
-        </>
+      {paid && (
+        <div className="border-t border-line pt-3">
+          <ParkingOrder siteId={p.id} />
+        </div>
       )}
     </section>
   );

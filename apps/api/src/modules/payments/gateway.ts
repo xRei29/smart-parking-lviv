@@ -20,10 +20,16 @@ export interface PaymentGateway {
 /** Token that the fake gateway declines, to demonstrate a failed payment. */
 export const DECLINED_TOKEN = "tok_declined";
 
-/** Simulated gateway: approves everything except the declined test token. */
+/** Token for "not enough money on the card". */
+export const INSUFFICIENT_TOKEN = "tok_insufficient";
+
+/** Simulated gateway: approves everything except the two failing test tokens. */
 export class FakePaymentGateway implements PaymentGateway {
   async charge(request: ChargeRequest): Promise<ChargeResult> {
     if (request.cardToken === DECLINED_TOKEN) return { status: "failed", reason: "card_declined" };
+    if (request.cardToken === INSUFFICIENT_TOKEN) {
+      return { status: "failed", reason: "insufficient_funds" };
+    }
     return { status: "succeeded", providerRef: `fake_${request.reference}` };
   }
 }

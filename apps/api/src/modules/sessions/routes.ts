@@ -3,10 +3,6 @@ import { z } from "zod";
 import type { createGuards } from "../auth/guard.js";
 import { MAX_QUOTE_MIN, type SessionsService } from "./service.js";
 
-const startBody = z.object({
-  siteId: z.number().int().positive(),
-  vehicleId: z.number().int().positive().optional(),
-});
 const idParams = z.object({ id: z.coerce.number().int().positive() });
 const quoteQuery = z.object({
   siteId: z.coerce.number().int().positive(),
@@ -21,12 +17,7 @@ export function registerSessionsRoutes(
 ): void {
   const driverOnly = { preHandler: guards.requireAuth("driver") };
 
-  app.post("/sessions", driverOnly, async (request, reply) => {
-    const body = startBody.parse(request.body);
-    const session = await service.start(request.user!.id, body);
-    return reply.code(201).send({ session });
-  });
-
+  // A session is made by paying an order (see modules/orders); here it can only be ended early.
   app.post("/sessions/:id/stop", driverOnly, async (request) => {
     const { id } = idParams.parse(request.params);
     return { session: await service.stop(request.user!.id, id) };

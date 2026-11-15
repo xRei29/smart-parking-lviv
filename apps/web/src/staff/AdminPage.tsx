@@ -2,13 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RoleGate } from "../account/RoleGate";
+import { AuditLog } from "./AuditLog";
 import { HolidaysEditor } from "./HolidaysEditor";
 import { StatsPanel } from "./StatsPanel";
 import { fetchTariffs } from "./staffApi";
 import { TariffEditor } from "./TariffEditor";
 
-type Tab = "tariffs" | "holidays" | "stats";
-const TABS: Tab[] = ["tariffs", "holidays", "stats"];
+type Tab = "tariffs" | "holidays" | "stats" | "audit";
+const TABS: Tab[] = ["stats", "tariffs", "holidays", "audit"];
 
 function TariffsTab() {
   const { t } = useTranslation();
@@ -30,7 +31,7 @@ function TariffsTab() {
     );
   }
   return (
-    <div className="space-y-3">
+    <div className="grid gap-4 xl:grid-cols-2">
       {tariffs.data.map((tariff) => (
         // The editor keeps its own form state, so the "saved" note stays after the list reloads.
         <TariffEditor key={tariff.id} tariff={tariff} />
@@ -41,31 +42,40 @@ function TariffsTab() {
 
 function AdminContent() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<Tab>("tariffs");
+  const [tab, setTab] = useState<Tab>("stats");
 
   return (
     <>
-      <h2 className="mb-2 text-sm font-semibold">{t("admin.title")}</h2>
-      <div role="tablist" aria-label={t("admin.title")} className="mb-3 flex gap-1">
-        {TABS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            role="tab"
-            aria-selected={tab === item}
-            onClick={() => setTab(item)}
-            className={`flex-1 rounded-card border px-2 text-sm font-medium ${
-              tab === item ? "border-accent bg-accent text-surface" : "border-line"
-            }`}
-          >
-            {t(`admin.tabs.${item}`)}
-          </button>
-        ))}
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <h1 className="text-3xl font-extrabold tracking-tight">{t("admin.title")}</h1>
+        <div
+          role="tablist"
+          aria-label={t("admin.title")}
+          className="flex w-full gap-1 overflow-x-auto rounded-control bg-surface-sunken p-1 sm:w-auto"
+        >
+          {TABS.map((item) => (
+            <button
+              key={item}
+              type="button"
+              role="tab"
+              aria-selected={tab === item}
+              onClick={() => setTab(item)}
+              className={`shrink-0 grow rounded-control px-3 text-sm font-semibold transition-colors sm:grow-0 sm:px-4 ${
+                tab === item
+                  ? "bg-surface text-accent shadow-card"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              {t(`admin.tabs.${item}`)}
+            </button>
+          ))}
+        </div>
       </div>
       <div role="tabpanel">
         {tab === "tariffs" && <TariffsTab />}
         {tab === "holidays" && <HolidaysEditor />}
         {tab === "stats" && <StatsPanel />}
+        {tab === "audit" && <AuditLog />}
       </div>
     </>
   );
@@ -75,7 +85,9 @@ function AdminContent() {
 export function AdminPage() {
   return (
     <RoleGate role="admin">
-      <AdminContent />
+      <div className="mx-auto max-w-7xl p-4 sm:p-6 lg:px-10">
+        <AdminContent />
+      </div>
     </RoleGate>
   );
 }

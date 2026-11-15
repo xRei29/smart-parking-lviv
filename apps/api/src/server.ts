@@ -19,6 +19,16 @@ import { createAuthService } from "./modules/auth/service.js";
 import { FakePaymentGateway } from "./modules/payments/gateway.js";
 import { createPaymentsRepo } from "./modules/payments/repo.js";
 import { createPaymentsService } from "./modules/payments/service.js";
+import { createAuditRepo, createAuditService } from "./modules/audit/audit.js";
+import { createTwoFactorService } from "./modules/auth/twoFactor.js";
+import { createAnalyticsRepo } from "./modules/analytics/repo.js";
+import { createAnalyticsService } from "./modules/analytics/service.js";
+import { createNotificationsRepo } from "./modules/notifications/repo.js";
+import { createNotificationsService } from "./modules/notifications/service.js";
+import { createOrdersRepo } from "./modules/orders/repo.js";
+import { createOrdersService } from "./modules/orders/service.js";
+import { createCardsRepo } from "./modules/cards/repo.js";
+import { createCardsService } from "./modules/cards/service.js";
 import { createSessionsRepo } from "./modules/sessions/repo.js";
 import { createSessionsService } from "./modules/sessions/service.js";
 import { createVehiclesRepo } from "./modules/vehicles/repo.js";
@@ -35,6 +45,25 @@ const osrm = new OsrmProvider({ footUrl: env.OSRM_FOOT_URL, carUrl: env.OSRM_CAR
 
 const protector = new DataProtector(env.ENCRYPTION_KEY, env.SERVER_SECRET);
 const sessionsRepo = createSessionsRepo(db);
+const ordersRepo = createOrdersRepo(db);
+// The sessions and the orders need each other: a list of sessions first adds paid time that was
+// not added yet, and an order is priced with the same rules as a quote.
+const sessions = createSessionsService({
+  repo: sessionsRepo,
+  protector,
+  beforeList: (userId) => orders.reconcile(userId),
+});
+const orders = createOrdersService({
+  repo: ordersRepo,
+  sessionsRepo,
+  quote: (input) => sessions.quote(input),
+});
+const cards = createCardsService({ repo: createCardsRepo(db) });
+const authRepo = createAuthRepo(db);
+const twoFactor = createTwoFactorService({ repo: authRepo, protector });
+const audit = createAuditService(createAuditRepo(db));
+const analytics = createAnalyticsService({ repo: createAnalyticsRepo(db) });
+const notifications = createNotificationsService({ repo: createNotificationsRepo(db) });
 
 const app = await buildApp({
   corsOrigins: env.CORS_ORIGINS,
@@ -46,15 +75,23 @@ const app = await buildApp({
     createDistance: () => new FallbackDistanceProvider(osrm, new HaversineProvider()),
   }),
   auth: createAuthService({
-    repo: createAuthRepo(db),
+    repo: authRepo,
     protector,
     jwtSecret: env.JWT_SECRET,
   }),
   vehicles: createVehiclesService({ repo: createVehiclesRepo(db), protector }),
-  sessions: createSessionsService({ repo: sessionsRepo, protector }),
+  sessions: sessions,
+  orders,
+  cards,
+  twoFactor,
+  audit,
+  analytics,
+  notifications,
   payments: createPaymentsService({
     repo: createPaymentsRepo(db),
     gateway: new FakePaymentGateway(),
+    cards,
+    orders,
   }),
   admin: createAdminService(createAdminRepo(db)),
   inspector: createInspectorService({

@@ -4,10 +4,21 @@ import { ApiError } from "../../errors.js";
 import type { createGuards } from "../auth/guard.js";
 import type { PayOutcome, PaymentsService } from "./service.js";
 
-const bodySchema = z.object({
-  targetType: z.literal("session"),
-  targetId: z.number().int().positive(),
+/** What the (stub) card provider gives the browser after it has taken the card: a token. */
+export const cardFields = {
   cardToken: z.string().min(1).max(100).optional(),
+  cardBrand: z.enum(["visa", "mastercard", "other"]).optional(),
+  cardLast4: z
+    .string()
+    .regex(/^[0-9]{4}$/)
+    .optional(),
+  savedCardId: z.number().int().positive().optional(),
+};
+
+const bodySchema = z.object({
+  targetType: z.enum(["order", "session"]),
+  targetId: z.number().int().positive(),
+  ...cardFields,
 });
 
 /** The client generates the key (for example a UUID) once per payment attempt. */
