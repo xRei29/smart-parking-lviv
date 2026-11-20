@@ -33,3 +33,10 @@ data/osm/parking.osm.pbf
 # Playwright output
 e2e/test-results/
 e2e/playwright-report/
+
+# Expo (the Android app)
+apps/mobile/.expo
+apps/mobile/android
+apps/mobile/ios
+apps/mobile/.env
+apps/mobile/dist

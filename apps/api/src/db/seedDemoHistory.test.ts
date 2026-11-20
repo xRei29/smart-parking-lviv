@@ -29,6 +29,14 @@ describe("demo history", { timeout: 60_000 }, () => {
                     ON CONFLICT (login) DO NOTHING`.execute(trx);
         }
         const now = new Date("2026-11-15T12:00:00Z");
+        // sessions that are open after `now` already (real use of the app): not the seed's business
+        const openAfterNow = async () =>
+          (
+            await sql<{ id: number }>`
+              SELECT id FROM parking_sessions
+              WHERE status = 'ACTIVE' AND started_at > ${now} ORDER BY id`.execute(trx)
+          ).rows.map((r) => r.id);
+        const openBefore = await openAfterNow();
         const first = await seedDemoHistory(trx, protector, now);
         expect(first.sessions).toBeGreaterThan(100);
         expect(first.fines).toBe(28);
@@ -50,11 +58,8 @@ describe("demo history", { timeout: 60_000 }, () => {
           ORDER BY 1`.execute(trx);
         expect(kinds.rows.map((r) => r.target_type)).toEqual(["fine", "order"]);
 
-        // nothing is in the future, and no demo session is left open
-        const open = await sql`
-          SELECT 1 FROM parking_sessions ps JOIN vehicles v ON v.id = ps.vehicle_id
-          WHERE ps.status = 'ACTIVE' AND ps.started_at > ${now}`.execute(trx);
-        expect(open.rows).toHaveLength(0);
+        // nothing is in the future, and the seed leaves no session of its own open
+        expect(await openAfterNow()).toEqual(openBefore);
 
         // a second run replaces the first one
         const second = await seedDemoHistory(trx, protector, now);

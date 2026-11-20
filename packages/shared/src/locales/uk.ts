@@ -122,6 +122,8 @@ export const uk = {
     register: "Реєстрація",
     overview: "Огляд",
     support: "Допомога",
+    profile: "Профіль",
+    back: "Назад",
   },
   account: {
     menu: "Меню користувача",
@@ -345,6 +347,18 @@ export const uk = {
     extend: "Подовжити",
     openSession: "Відкрити сесію",
   },
+  offline: {
+    banner: "Немає зв'язку. Показано дані на {{time}}.",
+    bannerNoData: "Немає зв'язку з інтернетом.",
+    needsNetwork: "Потрібен інтернет: оплата й замовлення недоступні без зв'язку.",
+  },
+  reminders: {
+    channel: "Нагадування про паркування",
+    expiringTitle: "Паркування скоро закінчиться",
+    expiringBody: "{{site}}: оплачений час закінчиться о {{time}}. Подовжте в застосунку.",
+    expiredTitle: "Оплачений час минув",
+    expiredBody: "{{site}}: оплата діяла до {{time}}. Подовжте, щоб не отримати штраф.",
+  },
   analytics: {
     title: "Дохід і порушення",
     period: "Період",
@@ -450,6 +464,7 @@ export const uk = {
       thanks: "Дякуємо, що користуєтесь сервісом!",
     },
     receiptPdf: "Квитанція PDF",
+    shareReceipt: "Поділитись квитанцією",
     done: "Готово",
     failedTitle: "Оплата не пройшла",
     retry: "Спробувати іншою карткою",

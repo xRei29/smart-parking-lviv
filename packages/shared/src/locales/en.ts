@@ -124,6 +124,8 @@ export const en: Translation = {
     register: "Sign up",
     overview: "Overview",
     support: "Help",
+    profile: "Profile",
+    back: "Back",
   },
   account: {
     menu: "User menu",
@@ -353,6 +355,18 @@ export const en: Translation = {
     extend: "Extend",
     openSession: "Open the session",
   },
+  offline: {
+    banner: "No connection. Showing data from {{time}}.",
+    bannerNoData: "No internet connection.",
+    needsNetwork: "Internet needed: payments and orders are unavailable offline.",
+  },
+  reminders: {
+    channel: "Parking reminders",
+    expiringTitle: "Parking ends soon",
+    expiringBody: "{{site}}: the paid time ends at {{time}}. Extend it in the app.",
+    expiredTitle: "Paid time is over",
+    expiredBody: "{{site}}: paid until {{time}}. Extend to avoid a fine.",
+  },
   analytics: {
     title: "Revenue and violations",
     period: "Period",
@@ -457,6 +471,7 @@ export const en: Translation = {
       thanks: "Thank you for using the service!",
     },
     receiptPdf: "Receipt PDF",
+    shareReceipt: "Share the receipt",
     done: "Done",
     failedTitle: "The payment failed",
     retry: "Try another card",

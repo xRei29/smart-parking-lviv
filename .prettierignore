@@ -16,3 +16,6 @@ data/osm/*.geojson
 docs/osm-parking-report.md
 apps/web/public/map/style.json
 apps/web/public/map/sprites/*.json
+.expo
+android
+ios

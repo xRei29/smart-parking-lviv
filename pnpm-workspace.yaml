@@ -3,3 +3,7 @@ packages:
   - "packages/*"
   - "scripts/*"
   - "e2e"
+
+# Short folder names in node_modules/.pnpm: the Android C++ build (ninja) fails on Windows
+# paths longer than 260 characters.
+virtualStoreDirMaxLength: 20

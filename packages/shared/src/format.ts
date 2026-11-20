@@ -1,5 +1,27 @@
 // Time texts for the session screens. Everything is shown in Lviv time, whatever the device zone.
-const TIME_ZONE = "Europe/Kyiv";
+
+/**
+ * The first zone name this device knows. Older Android phones (10, 11) only know the old name
+ * "Europe/Kiev", and an unknown name throws a RangeError, which closes the app. When neither is
+ * known, the device's own zone is used (undefined).
+ */
+export function pickTimeZone(
+  names: string[] = ["Europe/Kyiv", "Europe/Kiev"],
+  make: (timeZone: string) => unknown = (timeZone) =>
+    new Intl.DateTimeFormat("uk-UA", { timeZone }),
+): string | undefined {
+  for (const name of names) {
+    try {
+      make(name);
+      return name;
+    } catch {
+      // this device does not know the name: try the next one
+    }
+  }
+  return undefined;
+}
+
+const TIME_ZONE = pickTimeZone();
 
 /** 3_725_000 ms -> "01:02:05" (a running parking timer). Negative values show as zero. */
 export function formatClock(elapsedMs: number): string {

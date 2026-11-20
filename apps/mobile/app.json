@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Smart Parking Lviv",
+    "slug": "smart-parking-lviv",
+    "scheme": "smartparking",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "ua.lviv.smartparking",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#8F5F0A"
+      },
+      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "@maplibre/maplibre-react-native",
+      "expo-dev-client",
+      "expo-notifications",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "imageWidth": 120,
+          "backgroundColor": "#F5F1EA",
+          "dark": { "image": "./assets/icon.png", "backgroundColor": "#0D0E11" }
+        }
+      ],
+      "./plugins/withNewerCmake",
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]
+    ]
+  }
+}
