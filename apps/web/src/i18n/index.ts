@@ -1,7 +1,6 @@
 import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
-import { en } from "./locales/en";
-import { uk } from "./locales/uk";
+import { en, uk } from "@smart-parking/shared";
 
 export type Language = "uk" | "en";
 export const LANGUAGES: Language[] = ["uk", "en"];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Payment } from "./accountApi";
+import type { Payment } from "./types";
 import { paymentsCsv, receiptHtml } from "./receipt";
 
 const payment: Payment = {

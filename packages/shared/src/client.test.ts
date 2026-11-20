@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ApiRequestError } from "../api";
-import { createApiClient } from "./apiClient";
+import { createApiClient } from "./client";
+import { ApiRequestError } from "./types";
 
 const json = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
