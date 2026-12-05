@@ -32,6 +32,31 @@ test.describe("planner", () => {
     expect(errors).toEqual([]);
   });
 
+  test("with the English interface the explanation of a route is in English too", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => window.localStorage.setItem("sp-lang", "en"));
+    await openMap(page);
+    await zoomToCenter(page);
+    await page.getByRole("button", { name: "Route" }).click();
+    await expect(page.getByTestId("route-panel")).toBeVisible();
+
+    await page.getByRole("button", { name: "Add from map" }).click();
+    const point = await freeMapPoint(page, 0);
+    await page.mouse.click(point.x, point.y);
+    await page.getByLabel("Arrival time").fill("2026-11-09T11:00");
+    await page.getByRole("button", { name: "In a hurry", exact: true }).click();
+    await page.getByRole("button", { name: "Find parking" }).click();
+
+    const reasons = page.locator("ul.list-disc li");
+    await expect(reasons.first()).toBeVisible();
+    await expect(reasons.first()).toContainText("on foot");
+    // street names are data, but no sentence of the explanation is left in Ukrainian
+    for (const text of await reasons.allTextContents()) {
+      expect(text).not.toMatch(/[А-Яа-яІіЇїЄє]/);
+    }
+  });
+
   test("changing the stops drops the old answer", async ({ page }) => {
     await openMap(page);
     await zoomToCenter(page);
@@ -172,6 +197,6 @@ test.describe("one parking first", () => {
   }) => {
     const balanced = await plan(request, [A, { ...A, label: "B", lng: A.lng + 0.0334 }]);
     expect(balanced.groups).toHaveLength(2);
-    expect(balanced.groups[1].why.join(" ")).toContain("потрібна ще одна парковка");
+    expect(balanced.groups[1].why[0].code).toMatch(/^split_/);
   });
 });

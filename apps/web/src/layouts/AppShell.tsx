@@ -74,7 +74,7 @@ export function AppShell() {
               to={item.to}
               end={item.end ?? false}
               className={({ isActive }) =>
-                `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold ${
+                `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs font-semibold ${
                   isActive ? "text-accent" : "text-ink-muted"
                 }`
               }

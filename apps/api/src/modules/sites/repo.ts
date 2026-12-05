@@ -30,6 +30,8 @@ export interface SiteRow {
   rateUahPerHour: number | null;
   paidWindows: PaidWindow[] | null;
   occupancy: number | null;
+  /** Cars with a running paid session here right now (the ones the service knows about). */
+  liveSessions: number;
   geometry: unknown;
   disabledGeo: unknown;
 }
@@ -81,6 +83,7 @@ interface RawSite {
   rate: string | null;
   paid_windows: PaidWindow[] | null;
   occupancy: string | null;
+  live_sessions: number;
   geometry: unknown;
   disabled_geo: unknown;
 }
@@ -107,6 +110,7 @@ function toSite(r: RawSite): SiteRow {
     rateUahPerHour: r.rate === null ? null : Number(r.rate),
     paidWindows: r.paid_windows,
     occupancy: r.occupancy === null ? null : Number(r.occupancy),
+    liveSessions: Number(r.live_sessions),
     geometry: r.geometry,
     disabledGeo: r.disabled_geo,
   };
@@ -118,6 +122,7 @@ const columns = (geometry: "full" | "centroid") => sql`
   s.capacity_disabled, s.source_disabled, s.quality, s.ev_places, s.schedule_text, s.fee,
   z.code AS zone, z.name AS zone_name, z.color AS zone_color,
   t.rate_uah_per_hour AS rate, t.paid_windows, o.occupancy,
+  COALESCE(ls.n, 0)::int AS live_sessions,
   ST_AsGeoJSON(${geometry === "full" ? sql.ref("s.geom") : sql.ref("s.centroid")}, 6)::json AS geometry,
   s.disabled_geo
 `;
@@ -128,6 +133,10 @@ const joins = (dayType: string, hour: number) => sql`
   LEFT JOIN tariffs t ON t.id = z.tariff_id
   LEFT JOIN occupancy_profiles o
     ON o.site_id = s.id AND o.day_type = ${dayType} AND o.hour = ${hour}
+  LEFT JOIN (
+    SELECT site_id, count(*) AS n FROM parking_sessions
+    WHERE status = 'ACTIVE' AND paid_until > now() GROUP BY site_id
+  ) ls ON ls.site_id = s.id
 `;
 
 export function createSitesRepo(db: Kysely<Database>): SitesRepo {

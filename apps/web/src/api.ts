@@ -6,4 +6,4 @@ import { apiClient } from "./account/apiClient";
 export * from "@smart-parking/shared";
 
 const publicApi = createPublicApi(apiClient);
-export const { fetchHealth, fetchSites, fetchZones, fetchGeocode, postPlan } = publicApi;
+export const { fetchHealth, fetchSites, fetchSite, fetchZones, fetchGeocode, postPlan } = publicApi;

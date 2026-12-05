@@ -1,8 +1,9 @@
+import { scheduleText, zoneLabel } from "@smart-parking/shared";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ParkingOrder } from "../account/ParkingOrder";
 import type { SiteFeature } from "../api";
-import { formatPercent, occupancyLevel, paidNowText, siteTitle } from "./siteInfo";
+import { capacityNote, formatPercent, occupancyLevel, paidNowText, siteTitle } from "./siteInfo";
 
 interface Props {
   site: SiteFeature;
@@ -40,7 +41,7 @@ export function SiteDetails({ site, onClose }: Props) {
                   className="inline-block h-2 w-2 rounded-full"
                   style={{ background: p.color ?? undefined }}
                 />
-                {p.zoneName}
+                {zoneLabel(p.zone, p.zoneName, t)}
               </>
             ) : (
               t("site.free")
@@ -89,23 +90,29 @@ export function SiteDetails({ site, onClose }: Props) {
               style={{ width: percent }}
             />
           </div>
+          {p.liveSessions > 0 && (
+            <p className="mt-1 text-xs text-ink-muted">
+              {t("site.liveSessions", { n: p.liveSessions })}
+            </p>
+          )}
         </div>
       )}
 
       <dl className="grid grid-cols-3 gap-x-3 gap-y-1 text-xs">
         <Fact label={t("site.capacity")}>{p.capacity}</Fact>
         <Fact label={t("site.disabled")}>{p.capacityDisabled}</Fact>
-        {p.evPlaces > 0 ? (
-          <Fact label={t("site.ev")}>{p.evPlaces}</Fact>
-        ) : (
-          p.scheduleText && <Fact label={t("site.schedule")}>{p.scheduleText}</Fact>
-        )}
+        {p.evPlaces > 0 && <Fact label={t("site.ev")}>{p.evPlaces}</Fact>}
       </dl>
-      {p.evPlaces > 0 && p.scheduleText && (
-        <p className="-mt-1 text-xs text-ink-muted">
-          {t("site.schedule")}: {p.scheduleText}
+      <div className="-mt-1 space-y-0.5 text-xs text-ink-muted">
+        <p>
+          {t("site.capacity")}: {capacityNote(p.quality)}
         </p>
-      )}
+        {p.scheduleText && (
+          <p>
+            {t("site.schedule")}: {scheduleText(p.scheduleText, t)} · {t("site.scheduleFree")}
+          </p>
+        )}
+      </div>
 
       {/* A parking session makes sense only where there is a tariff. */}
       {paid && (

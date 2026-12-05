@@ -1,16 +1,11 @@
 import { Redirect } from "expo-router";
-import { ActivityIndicator, View } from "react-native";
 import { useMe } from "../src/auth";
+import { LoadingScreen } from "../src/LoadingScreen";
+import { homeFor } from "../src/lib/roles";
 
-/** Opens the app for a signed-in driver, the welcome screen for everybody else. */
+/** Opens each role in its own part of the app, a guest on the welcome screen. */
 export default function Index() {
   const me = useMe();
-  if (me.isPending) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center" }}>
-        <ActivityIndicator />
-      </View>
-    );
-  }
-  return <Redirect href={me.data ? "/(tabs)" : "/welcome"} />;
+  if (me.isPending) return <LoadingScreen />;
+  return <Redirect href={me.data ? homeFor(me.data.role) : "/welcome"} />;
 }

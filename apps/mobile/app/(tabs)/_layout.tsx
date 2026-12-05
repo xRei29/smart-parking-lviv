@@ -8,7 +8,10 @@ import { useMe } from "../../src/auth";
 import { syncReminders } from "../../src/reminders";
 import { useColors } from "../../src/theme";
 
-/** The tabs of a signed-in driver. A guest is sent to the welcome screen. */
+/**
+ * The tabs of a driver. A guest sees the map and the profile (sign in, settings, support), as on
+ * the site where the map is open to everybody; the tabs that need an account are hidden.
+ */
 export default function TabsLayout() {
   const { t } = useTranslation();
   const c = useColors();
@@ -16,13 +19,15 @@ export default function TabsLayout() {
   const active = useQuery({
     queryKey: ["sessions", "active"],
     queryFn: accountApi.fetchActiveSessions,
-    enabled: Boolean(me.data),
+    enabled: me.data?.role === "driver",
     refetchInterval: 60_000,
   });
   useEffect(() => {
     if (active.data) void syncReminders(active.data);
   }, [active.data]);
-  if (!me.isPending && !me.data) return <Redirect href="/welcome" />;
+  // an inspector or an administrator has no driver screens: the start screen sends them home
+  if (me.data && me.data.role !== "driver") return <Redirect href="/" />;
+  const guest = !me.data;
   return (
     <Tabs
       screenOptions={{
@@ -45,6 +50,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="session"
         options={{
+          href: guest ? null : undefined,
           title: t("nav.session"),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="time-outline" size={size} color={color as string} />
@@ -54,6 +60,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="payments"
         options={{
+          href: guest ? null : undefined,
           title: t("nav.payments"),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="card-outline" size={size} color={color as string} />
@@ -63,6 +70,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="fines"
         options={{
+          href: guest ? null : undefined,
           title: t("nav.fines"),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="document-text-outline" size={size} color={color as string} />

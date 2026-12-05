@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Share, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { formatDateTime } from "@smart-parking/shared";
+import { formatDateTime, paymentsCsv } from "@smart-parking/shared";
 import { accountApi } from "../../src/api";
 import { formatUah } from "../../src/format";
+import { cardText, paymentTarget, receiptMessage } from "../../src/receiptText";
 import { useColors } from "../../src/theme";
 
 export default function PaymentsTab() {
@@ -41,8 +42,7 @@ export default function PaymentsTab() {
         {cards.data?.cards.map((card) => (
           <View key={card.id} style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14 }}>
             <Text style={{ color: c.text, fontWeight: "700" }}>
-              {card.brand === "visa" ? "Visa" : card.brand === "mastercard" ? "Mastercard" : ""}{" "}
-              •••• {card.last4}
+              {cardText({ cardBrand: card.brand, cardLast4: card.last4 })}
               {card.isDefault ? `  (${t("cards.default")})` : ""}
             </Text>
             <View style={{ flexDirection: "row", gap: 20 }}>
@@ -52,36 +52,67 @@ export default function PaymentsTab() {
           </View>
         ))}
 
-        <Text style={{ color: c.text, fontSize: 26, fontWeight: "800", marginTop: 12 }}>
-          {t("payments.title")}
-        </Text>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginTop: 12,
+          }}
+        >
+          <Text style={{ color: c.text, fontSize: 26, fontWeight: "800" }}>
+            {t("payments.history")}
+          </Text>
+          {payments.data &&
+            payments.data.length > 0 &&
+            link(t("payments.exportCsv"), () => {
+              // no files on the phone: the table goes to "Share" as text (mail, messenger, notes)
+              void Share.share({
+                title: "payments.csv",
+                message: paymentsCsv(payments.data),
+              });
+            })}
+        </View>
+        {payments.isPending && <Text style={{ color: c.textMuted }}>{t("account.loading")}</Text>}
+        {payments.isError && <Text style={{ color: c.dangerText }}>{t("account.loadError")}</Text>}
         {payments.data?.length === 0 && (
           <Text style={{ color: c.textMuted }}>{t("payments.empty")}</Text>
         )}
-        {payments.data?.map((payment) => (
-          <View
-            key={payment.id}
-            style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 2 }}
-          >
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ color: c.text, fontWeight: "700" }}>
-                {payment.targetType === "fine"
-                  ? t("payments.forFine", { id: payment.targetId })
-                  : t("payments.forSession", { id: payment.targetId })}
+        {payments.data?.map((payment) => {
+          const failed = payment.status === "FAILED";
+          const what = paymentTarget(payment, t);
+          const card = cardText(payment);
+          return (
+            <View
+              key={payment.id}
+              style={{ backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 2 }}
+            >
+              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+                <Text style={{ color: c.text, fontWeight: "700", flex: 1 }}>{what}</Text>
+                <Text
+                  style={{
+                    color: failed ? c.textMuted : c.text,
+                    fontWeight: "700",
+                    textDecorationLine: failed ? "line-through" : "none",
+                  }}
+                >
+                  {formatUah(payment.amountUah)}
+                </Text>
+              </View>
+              <Text style={{ color: failed ? c.dangerText : c.textMuted }}>
+                {formatDateTime(payment.createdAt)} · {t(statusText[payment.status])}
               </Text>
-              <Text style={{ color: c.text, fontWeight: "700" }}>
-                {formatUah(payment.amountUah)}
+              <Text style={{ color: c.textMuted, fontSize: 12 }}>
+                {payment.receiptNo}
+                {card ? ` · ${card}` : ""}
               </Text>
+              {payment.status === "SUCCEEDED" &&
+                link(t("pay.shareReceipt"), () => {
+                  void Share.share({ message: receiptMessage(payment, what, t) });
+                })}
             </View>
-            <Text style={{ color: c.textMuted }}>
-              {formatDateTime(payment.createdAt)} · {t(statusText[payment.status])}
-            </Text>
-            <Text style={{ color: c.textMuted, fontSize: 12 }}>
-              {payment.receiptNo}
-              {payment.cardLast4 ? ` · •••• ${payment.cardLast4}` : ""}
-            </Text>
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
     </SafeAreaView>
   );

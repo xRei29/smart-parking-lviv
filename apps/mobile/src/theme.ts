@@ -13,6 +13,8 @@ const light = {
   accentInk: "#fffdf9",
   dangerBg: "#fee2e2",
   dangerText: "#7f1d1d",
+  successBg: "#dcfce7",
+  successText: "#14532d",
 };
 const dark: typeof light = {
   bg: "#0d0e11",
@@ -26,6 +28,8 @@ const dark: typeof light = {
   accentInk: "#17120a",
   dangerBg: "#450a0a",
   dangerText: "#fecaca",
+  successBg: "#052e16",
+  successText: "#bbf7d0",
 };
 
 export type Colors = typeof light & { dark: boolean };

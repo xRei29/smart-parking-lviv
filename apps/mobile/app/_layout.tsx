@@ -14,13 +14,15 @@ import {
 } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import "../src/i18n";
-import "../src/network";
+import { configureReachability } from "../src/network";
 import { OfflineBanner } from "../src/OfflineBanner";
+import { leaveParking } from "../src/leave";
 import { loadPrefs } from "../src/prefs";
+import { ACTION_LEFT } from "../src/reminders";
 import { useColors } from "../src/theme";
 import { Button } from "../src/ui";
 
@@ -37,14 +39,32 @@ const persister = createAsyncStoragePersister({
   key: "smart-parking-cache",
 });
 
-/** A tap on a reminder opens the screen it points to (the session). */
-function useReminderTaps() {
+/**
+ * A tap on a reminder opens the session screen. Its button "I have left" ends the session first,
+ * so the place is free; every answer is handled once.
+ */
+function useReminderTaps(queryClient: QueryClient) {
   const router = useRouter();
   const response = Notifications.useLastNotificationResponse();
+  const handled = useRef<string | null>(null);
   useEffect(() => {
-    const url = response?.notification.request.content.data?.["url"];
-    if (typeof url === "string") router.push(url as never);
-  }, [response, router]);
+    if (!response) return;
+    const key = `${response.notification.request.identifier}:${response.actionIdentifier}`;
+    if (handled.current === key) return;
+    handled.current = key;
+    const data = response.notification.request.content.data;
+    const url = data?.["url"];
+    const sessionId = data?.["sessionId"];
+    const open = () => {
+      if (typeof url === "string") router.push(url as never);
+    };
+    if (response.actionIdentifier === ACTION_LEFT && typeof sessionId === "number") {
+      // an answer that cannot be sent (no connection) still opens the screen: the button is there
+      void leaveParking(queryClient, sessionId).then(open, open);
+    } else {
+      open();
+    }
+  }, [response, router, queryClient]);
 }
 
 /**
@@ -67,18 +87,29 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 
 export default function RootLayout() {
   const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: 1, gcTime: DAY_MS } } }),
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { retry: 1, gcTime: DAY_MS },
+          // an action (sign in, pay, "I have left") is always sent: it must fail with a clear
+          // reason instead of waiting silently for a connection that may never be detected
+          mutations: { networkMode: "always" },
+        },
+      }),
   );
   const c = useColors();
   const [prefsReady, setPrefsReady] = useState(false);
   const [cacheReady, setCacheReady] = useState(false);
   useEffect(() => {
-    void loadPrefs().finally(() => setPrefsReady(true));
+    void loadPrefs().finally(() => {
+      configureReachability(); // the saved server address is known now
+      setPrefsReady(true);
+    });
   }, []);
   useEffect(() => {
     if (prefsReady && cacheReady) void SplashScreen.hideAsync().catch(() => undefined);
   }, [prefsReady, cacheReady]);
-  useReminderTaps();
+  useReminderTaps(queryClient);
 
   // react-navigation draws the screen backgrounds and the tab bar: it gets our colors too
   const navTheme = useMemo(() => {
@@ -95,6 +126,9 @@ export default function RootLayout() {
       },
     };
   }, [c]);
+
+  // no request may go out before the saved server address is read (the splash screen is still up)
+  if (!prefsReady) return null;
 
   return (
     <PersistQueryClientProvider

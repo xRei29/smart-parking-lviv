@@ -5,6 +5,7 @@ import {
   clickPaidSite,
   loginAs,
   logout,
+  makeAlwaysPaid,
   payWithCard,
   resetUserData,
   trackErrors,
@@ -156,50 +157,60 @@ test("the inspector sees the cars past their paid time at a site, checks one and
   page,
   baseURL,
 }) => {
-  // a driver with a car whose paid time ended 40 minutes ago, at a paid street site
-  const driver = await playwrightRequest.newContext({ baseURL });
-  await driver.post("/api/auth/demo-login", { data: { role: "driver" } });
-  await driver.post("/api/vehicles", { data: { plate: "KA9999BM" } });
-  await driver.dispose();
-  const site = (
-    await withDb((db) =>
-      db.query(
-        `SELECT id::int AS id, ST_X(centroid)::float AS lng, ST_Y(centroid)::float AS lat
+  // the verdict depends on the hour (at night parking is free): make every tariff paid all day
+  const restoreTariffs = await makeAlwaysPaid();
+  test.setTimeout(120_000);
+  try {
+    // A driver with a car whose paid time ended 20 minutes ago, at a paid street site. Less than
+    // 30 minutes on purpose: when the demo driver's sessions are listed (the app on a phone does it
+    // every 30 s), the server closes sessions that ended more than 30 minutes ago
+    // (EXPIRED_CLOSE_AFTER_MS), and the inspector would then see an empty list.
+    const driver = await playwrightRequest.newContext({ baseURL });
+    await driver.post("/api/auth/demo-login", { data: { role: "driver" } });
+    await driver.post("/api/vehicles", { data: { plate: "KA9999BM" } });
+    await driver.dispose();
+    const site = (
+      await withDb((db) =>
+        db.query(
+          `SELECT id::int AS id, ST_X(centroid)::float AS lng, ST_Y(centroid)::float AS lat
          FROM parking_sites
          WHERE tariff_zone_id IS NOT NULL AND GeometryType(geom) IN ('LINESTRING', 'MULTILINESTRING') ORDER BY id LIMIT 1`,
-      ),
-    )
-  ).rows[0];
-  await withDb((db) =>
-    db.query(
-      `INSERT INTO parking_sessions (user_id, vehicle_id, site_id, started_at, status, paid_until, fee_uah)
+        ),
+      )
+    ).rows[0];
+    await withDb((db) =>
+      db.query(
+        `INSERT INTO parking_sessions (user_id, vehicle_id, site_id, started_at, status, paid_until, fee_uah)
        SELECT uv.user_id, uv.vehicle_id, $1, now() - interval '2 hours', 'ACTIVE',
-              now() - interval '40 minutes', 40
+              now() - interval '20 minutes', 40
        FROM user_vehicles uv`,
-      [site.id],
-    ),
-  );
+        [site.id],
+      ),
+    );
 
-  await loginAs(page, "Інспектор", DEMO.inspectorPassword);
-  await expect(page).toHaveURL(/\/inspector$/);
-  await page.waitForFunction(() => Boolean(window.__smartParkingMap?.loaded()), null, {
-    timeout: 60_000,
-  });
-  await expect(page.getByText("Майданчик не вибрано")).toBeVisible();
+    await loginAs(page, "Інспектор", DEMO.inspectorPassword);
+    await expect(page).toHaveURL(/\/inspector$/);
+    await page.waitForFunction(() => Boolean(window.__smartParkingMap?.loaded()), null, {
+      timeout: 60_000,
+    });
+    await expect(page.getByText("Майданчик не вибрано")).toBeVisible();
 
-  // choosing the site shows who is past their paid time there
-  await clickSiteById(page, site.id, site.lng, site.lat);
-  const list = page.getByRole("region", { name: /Прострочені авто/ });
-  await expect(list).toContainText("KA9999BM");
-  await expect(list).toContainText("прострочено на 40 хв");
+    // choosing the site shows who is past their paid time there
+    await clickSiteById(page, site.id, site.lng, site.lat);
+    const list = page.getByRole("region", { name: /Прострочені авто/ });
+    await expect(list).toContainText("KA9999BM");
+    await expect(list).toContainText("прострочено на 20 хв");
 
-  // one tap checks the car: it is not paid, and a fine can be written
-  await list.getByRole("button", { name: "Перевірити авто KA9999BM" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Не сплачено" })).toBeVisible();
-  await page.getByRole("button", { name: "Виписати постанову" }).click();
-  await page.getByRole("button", { name: /Підтвердити/ }).click();
-  await expect(page.getByText(/виписано: 400/)).toBeVisible();
+    // one tap checks the car: it is not paid, and a fine can be written
+    await list.getByRole("button", { name: "Перевірити авто KA9999BM" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Не сплачено" })).toBeVisible();
+    await page.getByRole("button", { name: "Виписати постанову" }).click();
+    await page.getByRole("button", { name: /Підтвердити/ }).click();
+    await expect(page.getByText(/виписано: 400/)).toBeVisible();
 
-  // the list remembers that this car was fined
-  await expect(list).toContainText("постанову виписано");
+    // the list remembers that this car was fined
+    await expect(list).toContainText("постанову виписано");
+  } finally {
+    await restoreTariffs();
+  }
 });

@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type { AppNotification } from "@smart-parking/shared";
+import { formatUah } from "./format";
 
 /** Text of a notification by its kind; `data` fills the placeholders. */
 export function notificationText(n: AppNotification, t: TFunction): string {
@@ -20,6 +21,9 @@ export function notificationText(n: AppNotification, t: TFunction): string {
         hours: Math.floor(Number(data["elapsedMin"]) / 60),
       });
     case "autopay_paid":
-      return t("bell.title");
+      return t("bell.autopay", {
+        amount: formatUah(Number(data["amountUah"])),
+        card: data["cardLast4"] ?? "",
+      });
   }
 }

@@ -24,6 +24,19 @@ describe("apiClient", () => {
     expect(await client.json("/me")).toEqual({ user: { id: 1 } });
   });
 
+  it("asks a base-address function on every request (the app can change its server)", async () => {
+    const { impl, calls } = scripted({
+      "http://one:3000/me": [json(200, { n: 1 })],
+      "http://two:3000/me": [json(200, { n: 2 })],
+    });
+    let server = "http://one:3000";
+    const client = createApiClient({ baseUrl: () => server, fetch: impl });
+    expect(await client.json("/me")).toEqual({ n: 1 });
+    server = "http://two:3000";
+    expect(await client.json("/me")).toEqual({ n: 2 });
+    expect(calls).toEqual(["http://one:3000/me", "http://two:3000/me"]);
+  });
+
   it("accepts an empty 204 answer (logout)", async () => {
     const { impl } = scripted({ "/api/auth/logout": [new Response(null, { status: 204 })] });
     const client = createApiClient(impl);

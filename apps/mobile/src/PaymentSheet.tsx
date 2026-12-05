@@ -22,6 +22,7 @@ import {
 } from "@smart-parking/shared";
 import { accountApi } from "./api";
 import { formatUah } from "./format";
+import { cardText, receiptMessage } from "./receiptText";
 import { useColors } from "./theme";
 import { Button, ErrorText, Field } from "./ui";
 
@@ -75,7 +76,7 @@ export function PaymentSheet({ target, amountUah, label, onClose, onPaid }: Prop
   }, [cards.data]);
 
   const refresh = () => {
-    for (const key of ["sessions", "payments", "fines"]) {
+    for (const key of ["sessions", "payments", "fines", "sites", "site"]) {
       void queryClient.invalidateQueries({ queryKey: [key] });
     }
   };
@@ -297,6 +298,7 @@ export function PaymentSheet({ target, amountUah, label, onClose, onPaid }: Prop
                 title={t("pay.threeDsConfirm")}
                 onPress={() => void confirmThreeDs(step.card)}
               />
+              <Button title={t("pay.cancel")} variant="ghost" onPress={close} />
             </>
           )}
 
@@ -318,22 +320,14 @@ export function PaymentSheet({ target, amountUah, label, onClose, onPaid }: Prop
               </Text>
               {step.payment.cardLast4 && (
                 <Text style={{ color: c.textMuted }}>
-                  {t("pay.receipt.card")}: •••• {step.payment.cardLast4}
+                  {t("pay.receipt.card")}: {cardText(step.payment)}
                 </Text>
               )}
               <Button
                 title={t("pay.shareReceipt")}
                 variant="ghost"
                 onPress={() =>
-                  void Share.share({
-                    message: [
-                      t("pay.receipt.title"),
-                      `${t("pay.receipt.number")}: ${step.payment.receiptNo}`,
-                      `${t("pay.receipt.for")}: ${label}`,
-                      `${t("pay.receipt.date")}: ${formatDateTime(step.payment.createdAt)}`,
-                      `${t("pay.receipt.total")}: ${formatUah(step.payment.amountUah)}`,
-                    ].join("\n"),
-                  })
+                  void Share.share({ message: receiptMessage(step.payment, label, t) })
                 }
               />
               <Button title={t("pay.done")} onPress={close} />

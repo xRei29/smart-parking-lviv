@@ -1,4 +1,4 @@
-import type { Verdict } from "./staffApi";
+import { verdictBasics, type Verdict } from "@smart-parking/shared";
 
 export interface VerdictView {
   /** A shape, so the verdict is not told by color alone. */
@@ -10,16 +10,13 @@ export interface VerdictView {
 
 /** What the inspector sees: color, icon and a word for each verdict. */
 export function verdictView(verdict: Verdict): VerdictView {
+  const basics = verdictBasics(verdict);
   switch (verdict) {
     case "PAID":
-      return { icon: "✓", textKey: "inspector.paid", tone: "bg-success-bg text-success-text" };
+      return { ...basics, tone: "bg-success-bg text-success-text" };
     case "NOT_PAID":
-      return { icon: "✕", textKey: "inspector.notPaid", tone: "bg-danger-bg text-danger-text" };
+      return { ...basics, tone: "bg-danger-bg text-danger-text" };
     case "NOT_REQUIRED":
-      return {
-        icon: "○",
-        textKey: "inspector.notRequired",
-        tone: "bg-surface-muted text-ink border border-line",
-      };
+      return { ...basics, tone: "bg-surface-muted text-ink border border-line" };
   }
 }

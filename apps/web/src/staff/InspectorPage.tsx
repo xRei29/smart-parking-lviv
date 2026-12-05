@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Volume2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { RoleGate } from "../account/RoleGate";
@@ -12,7 +11,7 @@ import { checkPlate, issueFine, type CheckResult, type IssuedFine } from "./staf
 import { verdictView } from "./verdict";
 
 function InspectorContent({ site }: { site: SiteFeature | null }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const plateId = useId();
   const noteId = useId();
@@ -130,23 +129,6 @@ function InspectorContent({ site }: { site: SiteFeature | null }) {
               {view.icon}
             </p>
             <p className="mt-1 text-2xl font-bold">{t(view.textKey)}</p>
-            {"speechSynthesis" in window && (
-              <button
-                type="button"
-                onClick={() => {
-                  const speech = new SpeechSynthesisUtterance(
-                    `${t(view.textKey)}. ${result.plate.split("").join(" ")}`,
-                  );
-                  speech.lang = i18n.language === "en" ? "en-US" : "uk-UA";
-                  window.speechSynthesis.cancel();
-                  window.speechSynthesis.speak(speech);
-                }}
-                className="mt-1 inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline"
-              >
-                <Volume2 aria-hidden="true" size={16} />
-                {t("a11y.speak")}
-              </button>
-            )}
             <p className="mt-1 text-lg font-semibold tracking-wide">{result.plate}</p>
             {result.site && <p className="text-sm">{result.site.name}</p>}
           </div>

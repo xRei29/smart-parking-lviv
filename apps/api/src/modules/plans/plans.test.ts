@@ -84,7 +84,7 @@ describe("POST /plans", () => {
     const group = json.plans[0].groups[0];
     expect(group.stopIdx).toEqual([0, 1]);
     expect(group.why.length).toBeGreaterThanOrEqual(3);
-    expect(group.why[0]).toMatch(/пішки/);
+    expect(group.why[0].code).toBe("walk_multi");
     expect(group.walkGeometry.type).toBe("LineString");
     expect(json.plans[0].totalCostUah).toBe(group.costUah);
     expect(json.meta).toMatchObject({ candidates: 3, degraded: false });
@@ -120,8 +120,10 @@ describe("POST /plans", () => {
     expect(plan.groups[0].driveFromPreviousMin).toBeNull();
     expect(plan.groups[1].driveFromPreviousMin).toBeGreaterThan(0);
     // the first line says why a second parking is needed, then comes the drive between them
-    expect(plan.groups[1].why[0]).toMatch(/потрібна ще одна парковка/);
-    expect(plan.groups[1].why.join(" ")).toMatch(/Переїзд/);
+    expect(plan.groups[1].why[0].code).toMatch(/^split_/);
+    expect(plan.groups[1].why.map((r: { code: string }) => r.code)).toContain(
+      "drive_from_previous",
+    );
     expect(plan.driveMinTotal).toBe(plan.groups[1].driveFromPreviousMin);
   });
 
@@ -219,7 +221,8 @@ describe("one parking first (the walking limit decides)", () => {
     const plan = json.plans.find((p: { label: string }) => p.label === "balanced");
     expect(plan.groups).toHaveLength(1);
     expect(plan.groups[0].stopIdx).toEqual([0, 1]);
-    expect(plan.groups[0].why.join(" ")).toMatch(/Одна парковка для 2 точок/);
+    const many = plan.groups[0].why.find((r: { code: string }) => r.code === "one_parking_many");
+    expect(many.params.count).toBe(2);
     expect(json.meta.walkLimitMin).toBe(15); // the default limit
   });
 
@@ -227,9 +230,10 @@ describe("one parking first (the walking limit decides)", () => {
     const json = await ask([A, FAR], places(A, FAR));
     const plan = json.plans.find((p: { label: string }) => p.label === "balanced");
     expect(plan.groups.map((g: { stopIdx: number[] }) => g.stopIdx)).toEqual([[0], [1]]);
-    const second = plan.groups[1].why.join(" ");
-    expect(second).toMatch(/Між «A» і «Далеко» пішки ≈ \d+ хв — більше за ваш ліміт 15 хв/);
-    expect(second).toMatch(/потрібна ще одна парковка/);
+    const [split] = plan.groups[1].why;
+    expect(split.code).toBe("split_over_limit");
+    expect(split.params).toMatchObject({ from: "A", to: "Далеко", limit: 15 });
+    expect(split.params.leg).toBeGreaterThan(15);
   });
 
   it("every variant of one answer has the same number of parkings", async () => {
@@ -256,10 +260,14 @@ describe("one parking first (the walking limit decides)", () => {
 
   it("explains a split when the stops are close but no single place fits them", () => {
     const labelled = [A, B].map((s) => ({ ...s }));
-    expect(splitReason(labelled, 0, 1, 40, 15)).toMatch(
-      /пішки ≈ 40 хв — більше за ваш ліміт 15 хв/,
-    );
-    expect(splitReason(labelled, 0, 1, 10, 15)).toMatch(/Немає однієї парковки/);
-    expect(splitReason(labelled, 0, 1, Infinity, 15)).toMatch(/немає пішохідного шляху/);
+    expect(splitReason(labelled, 0, 1, 40, 15)).toMatchObject({
+      code: "split_over_limit",
+      params: { leg: 40, limit: 15 },
+    });
+    expect(splitReason(labelled, 0, 1, 10, 15)).toMatchObject({
+      code: "split_no_common",
+      params: { limit: 15 },
+    });
+    expect(splitReason(labelled, 0, 1, Infinity, 15).code).toBe("split_no_path");
   });
 });

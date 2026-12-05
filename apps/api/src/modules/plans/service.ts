@@ -45,6 +45,35 @@ export interface ParkingInfo {
   rateUahPerHour: number | null;
 }
 
+/**
+ * Why a parking was chosen, as a code and numbers: the text is made by the site or the app in the
+ * user's language (the server does not know it).
+ */
+export type PlanReasonCode =
+  | "walk_single" // label, farthest, total
+  | "walk_multi" // farthest, total
+  | "one_parking_many" // count, maxLeg, limit
+  | "free_site"
+  | "tariff_off" // zone
+  | "pay" // fee, minutes, rate, zone
+  | "occupancy_known" // percent, search
+  | "occupancy_unknown" // percent, search
+  | "value" // valuePerMin, cost
+  | "drive_from_previous" // minutes
+  | "split_no_path" // from, to
+  | "split_over_limit" // from, to, leg, limit
+  | "split_no_common"; // limit
+
+export interface PlanReason {
+  code: PlanReasonCode;
+  params: Record<string, string | number>;
+}
+
+const reason = (code: PlanReasonCode, params: PlanReason["params"] = {}): PlanReason => ({
+  code,
+  params,
+});
+
 export interface GroupPlan {
   stopIdx: number[];
   parking: ParkingInfo;
@@ -58,7 +87,7 @@ export interface GroupPlan {
   walkGeometry: RouteLine | null;
   /** Driving minutes from the previous group parking; null for the first group. */
   driveFromPreviousMin: number | null;
-  why: string[];
+  why: PlanReason[];
 }
 
 export interface Plan {
@@ -97,14 +126,6 @@ export interface PlansServiceDeps {
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
-function formatDuration(minutes: number): string {
-  const total = Math.round(minutes);
-  const h = Math.floor(total / 60);
-  const m = total % 60;
-  if (h === 0) return `${m} хв`;
-  return m === 0 ? `${h} год` : `${h} год ${m} хв`;
-}
-
 function toOptimizerCandidate(row: CandidateRow): Candidate {
   return {
     id: row.id,
@@ -116,48 +137,55 @@ function toOptimizerCandidate(row: CandidateRow): Candidate {
   };
 }
 
-/** Short Ukrainian explanations of why this parking was chosen (shown on the result card). */
+/** Why this parking was chosen (shown on the result card, in the reader's language). */
 function explain(
   evaluation: Evaluation,
   row: CandidateRow,
   stops: Stop[],
   valuePerMin: number,
   walkLimitMin: number,
-): string[] {
-  const why: string[] = [];
+): PlanReason[] {
+  const why: PlanReason[] = [];
   const group = evaluation.group.map((i) => stops[i]!);
   const farthest = Math.round(evaluation.maxWalkToStopMin);
+  const total = Math.round(evaluation.walkMin);
   why.push(
     group.length === 1
-      ? `До «${group[0]!.label}» ${farthest} хв пішки; разом із поверненням ${Math.round(evaluation.walkMin)} хв ходьби.`
-      : `До найдальшої точки ${farthest} хв пішки; весь маршрут пішки з поверненням ${Math.round(evaluation.walkMin)} хв.`,
+      ? reason("walk_single", { label: group[0]!.label, farthest, total })
+      : reason("walk_multi", { farthest, total }),
   );
 
   if (group.length > 1) {
     why.push(
-      `Одна парковка для ${group.length} точок: найдовший перехід між точками ${Math.round(evaluation.maxLegMin)} хв пішки (ваш ліміт ${walkLimitMin} хв).`,
+      reason("one_parking_many", {
+        count: group.length,
+        maxLeg: Math.round(evaluation.maxLegMin),
+        limit: walkLimitMin,
+      }),
     );
   }
 
+  const zone = row.zoneName ?? row.zone ?? "";
   if (!row.tariff) {
-    why.push("Безкоштовне паркування, оплата не потрібна.");
+    why.push(reason("free_site"));
   } else if (evaluation.feeUah === 0) {
-    why.push(`Тариф ${row.zoneName ?? row.zone} у цей час не діє — платити не потрібно.`);
+    why.push(reason("tariff_off", { zone, zoneCode: row.zone ?? "" }));
   } else {
     why.push(
-      `Оплата ${evaluation.feeUah} грн за ${formatDuration(evaluation.stayMin)} (${row.tariff.rateUahPerHour} грн/год, ${row.zoneName ?? row.zone}).`,
+      reason("pay", {
+        fee: evaluation.feeUah,
+        minutes: Math.round(evaluation.stayMin),
+        rate: row.tariff.rateUahPerHour,
+        zone,
+        zoneCode: row.zone ?? "",
+      }),
     );
   }
 
   const percent = Math.round(evaluation.occupancy * 100);
-  why.push(
-    row.occupancy
-      ? `Завантаженість близько ${percent}% (демо-дані), пошук місця ≈ ${Math.max(1, Math.round(evaluation.searchMin))} хв.`
-      : `Завантаженість невідома, прийнято ${percent}%; пошук місця ≈ ${Math.max(1, Math.round(evaluation.searchMin))} хв.`,
-  );
-  why.push(
-    `Ваша хвилина оцінена в ${valuePerMin} грн; загальна вартість варіанту ${round2(evaluation.costUah)} грн.`,
-  );
+  const search = Math.max(1, Math.round(evaluation.searchMin));
+  why.push(reason(row.occupancy ? "occupancy_known" : "occupancy_unknown", { percent, search }));
+  why.push(reason("value", { valuePerMin, cost: round2(evaluation.costUah) }));
   return why;
 }
 
@@ -171,16 +199,14 @@ export function splitReason(
   next: number,
   legMin: number,
   walkLimitMin: number,
-): string {
+): PlanReason {
   const from = stops[previousLast]!.label;
   const to = stops[next]!.label;
-  if (!Number.isFinite(legMin)) {
-    return `Між «${from}» і «${to}» немає пішохідного шляху, тому потрібна ще одна парковка.`;
-  }
+  if (!Number.isFinite(legMin)) return reason("split_no_path", { from, to });
   if (legMin > walkLimitMin) {
-    return `Між «${from}» і «${to}» пішки ≈ ${Math.round(legMin)} хв — більше за ваш ліміт ${walkLimitMin} хв, тому потрібна ще одна парковка.`;
+    return reason("split_over_limit", { from, to, leg: Math.round(legMin), limit: walkLimitMin });
   }
-  return `Немає однієї парковки, від якої до всіх цих точок не більше ${walkLimitMin} хв пішки, тому потрібна ще одна парковка.`;
+  return reason("split_no_common", { limit: walkLimitMin });
 }
 
 export function createPlansService(deps: PlansServiceDeps): PlansService {
@@ -193,7 +219,7 @@ export function createPlansService(deps: PlansServiceDeps): PlansService {
     geometry: RouteLine | null,
     driveFromPreviousMin: number | null,
     /** Why this group is not served from the previous parking; null for the first group. */
-    splitNote: string | null,
+    splitNote: PlanReason | null,
   ): GroupPlan {
     const row = rows[evaluation.candidateIndex]!;
     return {
@@ -221,7 +247,9 @@ export function createPlansService(deps: PlansServiceDeps): PlansService {
         ...(driveFromPreviousMin === null
           ? []
           : [
-              `Переїзд із попередньої парковки ≈ ${Math.max(1, Math.round(driveFromPreviousMin))} хв авто.`,
+              reason("drive_from_previous", {
+                minutes: Math.max(1, Math.round(driveFromPreviousMin)),
+              }),
             ]),
         ...explain(evaluation, row, request.stops, request.valuePerMin, request.maxWalkMin),
       ],

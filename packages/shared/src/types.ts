@@ -26,8 +26,10 @@ export interface SiteProperties {
   sourceDisabled: "official" | "osm" | "modelled";
   quality: "official" | "tagged" | "estimated";
   evPlaces: number;
-  /** 0..1, simulated (demo) */
+  /** 0..1: the typical occupancy of this hour (demo) plus the cars with a running paid session. */
   occupancy: number | null;
+  /** Cars with a running paid session here now (the ones the service knows about). */
+  liveSessions: number;
 }
 
 export type SiteFeature = Feature<Geometry, SiteProperties>;
@@ -104,7 +106,28 @@ export interface PlanGroup {
   costUah: number;
   walkGeometry: { type: "LineString"; coordinates: [number, number][] } | null;
   driveFromPreviousMin: number | null;
-  why: string[];
+  why: PlanReason[];
+}
+
+/** Why a parking was chosen: a code and numbers; `reasonText` makes the sentence in the UI language. */
+export type PlanReasonCode =
+  | "walk_single"
+  | "walk_multi"
+  | "one_parking_many"
+  | "free_site"
+  | "tariff_off"
+  | "pay"
+  | "occupancy_known"
+  | "occupancy_unknown"
+  | "value"
+  | "drive_from_previous"
+  | "split_no_path"
+  | "split_over_limit"
+  | "split_no_common";
+
+export interface PlanReason {
+  code: PlanReasonCode;
+  params: Record<string, string | number>;
 }
 
 export type PlanLabel = "economy" | "balanced" | "closest";

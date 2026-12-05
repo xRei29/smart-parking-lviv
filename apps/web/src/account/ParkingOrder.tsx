@@ -3,6 +3,17 @@ import { Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router";
+import {
+  MAX_MIN,
+  MIN_MIN,
+  QUICK_HOURS,
+  STEP_MIN,
+  nextPaidStart,
+  paidStartText,
+  parseSchedule,
+  untilEndOfDay,
+} from "@smart-parking/shared";
+import { fetchSite } from "../api";
 import { formatDuration, formatUah } from "../plan/format";
 import { Button, buttonClass } from "../ui/Button";
 import { createOrder, extendSession, fetchQuote, type Order } from "./accountApi";
@@ -10,12 +21,6 @@ import { errorKey } from "./errors";
 import { formatTime } from "./format";
 import { PaymentDialog } from "./PaymentDialog";
 import { useMe } from "./useAuth";
-
-/** The shortest and the longest time that can be bought at once, and the step (as on the server). */
-export const MIN_MIN = 30;
-export const MAX_MIN = 12 * 60;
-export const STEP_MIN = 30;
-const QUICK_HOURS = [1, 2, 3, 4];
 
 interface Props {
   siteId: number;
@@ -45,6 +50,13 @@ export function ParkingOrder({ siteId, extend, onPaid }: Props) {
     staleTime: 30_000,
   });
 
+  // The site's schedule tells when paying starts again ("free now until 08:00").
+  const site = useQuery({
+    queryKey: ["site", siteId],
+    queryFn: () => fetchSite(siteId),
+    staleTime: 60_000,
+  });
+
   const make = useMutation({
     mutationFn: () =>
       extend ? extendSession(extend.sessionId, duration) : createOrder(siteId, duration),
@@ -59,6 +71,27 @@ export function ParkingOrder({ siteId, extend, onPaid }: Props) {
   const until = new Date(start.getTime() + duration * 60_000);
   const step = (delta: number) =>
     setDuration((current) => Math.min(longest, Math.max(MIN_MIN, current + delta)));
+  const endOfDay = untilEndOfDay(start, longest);
+  const quick = [
+    ...QUICK_HOURS.map((hours) => ({
+      key: String(hours),
+      minutes: hours * 60,
+      label: t("units.hour", { n: hours }),
+    })),
+    {
+      key: "endOfDay",
+      minutes: endOfDay.minutes,
+      label: endOfDay.whole
+        ? t("order.endOfDay")
+        : t("order.longest", { time: formatDuration(endOfDay.minutes) }),
+    },
+  ];
+  const free = fee === 0;
+  const schedule = parseSchedule(site.data?.properties.scheduleText);
+  const paidFrom = free && schedule ? nextPaidStart(schedule, start) : null;
+  const freeText = paidFrom
+    ? t("order.freeUntil", { time: paidStartText(paidFrom, start, t) })
+    : t("order.freeNow");
 
   const label = extend
     ? t("order.extendPay", { amount: fee === null ? "…" : formatUah(fee) })
@@ -97,23 +130,29 @@ export function ParkingOrder({ siteId, extend, onPaid }: Props) {
         </button>
       </div>
 
-      <div role="group" aria-label={t("order.quick")} className="grid grid-cols-4 gap-2">
-        {QUICK_HOURS.map((hours) => (
-          <button
-            key={hours}
-            type="button"
-            aria-pressed={duration === hours * 60}
-            disabled={hours * 60 > longest}
-            onClick={() => setDuration(hours * 60)}
-            className={`rounded-control border text-sm font-semibold disabled:opacity-40 ${
-              duration === hours * 60
-                ? "border-accent bg-accent-soft text-ink"
-                : "border-line-strong text-ink-muted hover:text-ink"
-            }`}
-          >
-            {t("units.hour", { n: hours })}
-          </button>
-        ))}
+      <div role="group" aria-label={t("order.quick")} className="grid grid-cols-3 gap-2">
+        {quick.map((option, index) => {
+          // "Until end of day" is marked only when no hour button has the same time.
+          const active =
+            duration === option.minutes &&
+            quick.findIndex((other) => other.minutes === option.minutes) === index;
+          return (
+            <button
+              key={option.key}
+              type="button"
+              aria-pressed={active}
+              disabled={option.minutes > longest}
+              onClick={() => setDuration(option.minutes)}
+              className={`min-h-10 rounded-control border text-sm font-semibold disabled:opacity-40 ${
+                active
+                  ? "border-accent bg-accent-soft text-ink"
+                  : "border-line-strong text-ink-muted hover:text-ink"
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
       </div>
 
       {maxStay !== null && !extend && (
@@ -131,18 +170,25 @@ export function ParkingOrder({ siteId, extend, onPaid }: Props) {
         </Link>
       ) : (
         <>
-          <p role="status" aria-live="polite" className="text-sm text-ink-muted">
+          <p role="status" aria-live="polite" className="text-sm text-ink-muted empty:hidden">
             {quote.isPending && t("account.loading")}
             {quote.isError && t("errors.generic")}
-            {fee === 0 && t("session.quoteFreeNow")}
           </p>
-          <Button
-            className="min-h-12 w-full text-base"
-            disabled={make.isPending || fee === null || fee <= 0}
-            onClick={() => make.mutate()}
-          >
-            {make.isPending ? t("order.preparing") : label}
-          </Button>
+          {free ? (
+            // Nothing to pay for this time (night, weekend): say so instead of a "Pay 0 UAH" button.
+            <div role="status" className="space-y-1 rounded-control bg-accent-soft p-3">
+              <p className="font-semibold text-ink">{freeText}</p>
+              <p className="text-sm text-ink-muted">{t("order.freeLonger")}</p>
+            </div>
+          ) : (
+            <Button
+              className="min-h-12 w-full text-base"
+              disabled={make.isPending || fee === null || fee <= 0}
+              onClick={() => make.mutate()}
+            >
+              {make.isPending ? t("order.preparing") : label}
+            </Button>
+          )}
           {make.isError && (
             <p role="alert" className="text-sm text-warning-text">
               {t(errorKey(make.error))}

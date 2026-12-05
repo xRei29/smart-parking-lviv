@@ -4,7 +4,9 @@ import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDemoSignIn } from "../src/auth";
 import { useColors } from "../src/theme";
-import { Button, ErrorText } from "../src/ui";
+import { ErrorBox } from "../src/ErrorBox";
+import { getServerUrl } from "../src/serverUrl";
+import { Button } from "../src/ui";
 
 export default function Welcome() {
   const { t } = useTranslation();
@@ -34,7 +36,7 @@ export default function Welcome() {
         </Text>
       </View>
       <View style={{ gap: 12 }}>
-        {demo.isError && <ErrorText>{t("errors.generic")}</ErrorText>}
+        {demo.isError && <ErrorBox error={demo.error} />}
         <Button title={t("nav.login")} onPress={() => router.push("/login")} />
         <Button
           title={t("nav.register")}
@@ -42,11 +44,23 @@ export default function Welcome() {
           onPress={() => router.push("/register")}
         />
         <Button
-          title={t("auth.demoTitle")}
+          title={t("auth.demoDriver")}
           variant="ghost"
           loading={demo.isPending}
-          onPress={() => demo.mutate(undefined, { onSuccess: () => router.replace("/(tabs)") })}
+          onPress={() => demo.mutate(undefined, { onSuccess: () => router.replace("/") })}
         />
+        <Button
+          title={t("auth.browseMap")}
+          variant="ghost"
+          onPress={() => router.push("/(tabs)")}
+        />
+        <Text
+          accessibilityRole="link"
+          onPress={() => router.push("/server")}
+          style={{ color: c.textMuted, fontSize: 12, textAlign: "center", padding: 8 }}
+        >
+          {t("server.current", { url: getServerUrl() })} · {t("server.title")}
+        </Text>
       </View>
     </SafeAreaView>
   );

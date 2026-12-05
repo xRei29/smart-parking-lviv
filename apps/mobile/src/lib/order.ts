@@ -1,13 +1,12 @@
-/** The shortest and the longest time that can be bought at once, and the step (as on the server). */
-export const MIN_MIN = 30;
-export const MAX_MIN = 12 * 60;
-export const STEP_MIN = 30;
-export const QUICK_HOURS = [1, 2, 3, 4];
-
-/** Keeps the chosen time inside the allowed range. */
-export function clampDuration(minutes: number, longest: number = MAX_MIN): number {
-  return Math.min(Math.min(longest, MAX_MIN), Math.max(MIN_MIN, minutes));
-}
+// The limits, the quick choices and "until the end of the day" are shared with the site.
+export {
+  MAX_MIN,
+  MIN_MIN,
+  QUICK_HOURS,
+  STEP_MIN,
+  clampDuration,
+  untilEndOfDay,
+} from "@smart-parking/shared";
 
 /** "01:59:56" for the time left; never negative. */
 export function formatCountdown(msLeft: number): string {

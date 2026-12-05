@@ -3,12 +3,19 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { errorKey, formatTime, type Order } from "@smart-parking/shared";
-import { accountApi } from "./api";
+import {
+  errorKey,
+  formatTime,
+  nextPaidStart,
+  paidStartText,
+  parseSchedule,
+  type Order,
+} from "@smart-parking/shared";
+import { accountApi, publicApi } from "./api";
 import { useMe } from "./auth";
 import { formatDuration, formatUah } from "./format";
 import { useOnline } from "./network";
-import { MAX_MIN, MIN_MIN, QUICK_HOURS, STEP_MIN, clampDuration } from "./lib/order";
+import { MAX_MIN, MIN_MIN, QUICK_HOURS, STEP_MIN, clampDuration, untilEndOfDay } from "./lib/order";
 import { PaymentSheet } from "./PaymentSheet";
 import { useColors } from "./theme";
 import { Button, ErrorText } from "./ui";
@@ -38,6 +45,13 @@ export function OrderPanel({ siteId, extend, onPaid }: Props) {
     enabled: Boolean(me.data),
     staleTime: 30_000,
   });
+  // The site's schedule tells when paying starts again ("free now until 08:00"); the same query as
+  // the map card, so it is usually already cached.
+  const site = useQuery({
+    queryKey: ["site", siteId],
+    queryFn: () => publicApi.fetchSite(siteId),
+    staleTime: 60_000,
+  });
   const make = useMutation({
     mutationFn: () =>
       extend
@@ -55,6 +69,28 @@ export function OrderPanel({ siteId, extend, onPaid }: Props) {
     setDuration(minutes);
   };
   const step = (delta: number) => choose(clampDuration(duration + delta, longest));
+  const start = from ?? new Date();
+  const endOfDay = untilEndOfDay(start, longest);
+  const quick = [
+    ...QUICK_HOURS.map((hours) => ({
+      key: String(hours),
+      minutes: hours * 60,
+      label: t("units.hour", { n: hours }),
+    })),
+    {
+      key: "endOfDay",
+      minutes: endOfDay.minutes,
+      label: endOfDay.whole
+        ? t("order.endOfDay")
+        : t("order.longest", { time: formatDuration(endOfDay.minutes) }),
+    },
+  ];
+  const free = fee === 0;
+  const schedule = parseSchedule(site.data?.properties.scheduleText);
+  const paidFrom = free && schedule ? nextPaidStart(schedule, start) : null;
+  const freeText = paidFrom
+    ? t("order.freeUntil", { time: paidStartText(paidFrom, start, t) })
+    : t("order.freeNow");
 
   const round = {
     width: 48,
@@ -108,17 +144,26 @@ export function OrderPanel({ siteId, extend, onPaid }: Props) {
         </Pressable>
       </View>
 
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        {QUICK_HOURS.map((hours) => {
-          const active = duration === hours * 60;
+      <View
+        accessibilityLabel={t("order.quick")}
+        style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+      >
+        {quick.map((option, index) => {
+          // "Until end of day" is marked only when no hour button has the same time.
+          const active =
+            duration === option.minutes &&
+            quick.findIndex((other) => other.minutes === option.minutes) === index;
+          const tooLong = option.minutes > longest;
           return (
             <Pressable
-              key={hours}
-              accessibilityState={{ selected: active }}
-              disabled={hours * 60 > longest}
-              onPress={() => choose(hours * 60)}
+              key={option.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active, disabled: tooLong }}
+              disabled={tooLong}
+              onPress={() => choose(option.minutes)}
               style={{
-                flex: 1,
+                flexBasis: "30%",
+                flexGrow: 1,
                 minHeight: 44,
                 borderRadius: 12,
                 borderWidth: 1,
@@ -126,11 +171,11 @@ export function OrderPanel({ siteId, extend, onPaid }: Props) {
                 justifyContent: "center",
                 borderColor: active ? c.accent : c.border,
                 backgroundColor: active ? c.accentSoft : "transparent",
-                opacity: hours * 60 > longest ? 0.4 : 1,
+                opacity: tooLong ? 0.4 : 1,
               }}
             >
               <Text style={{ color: active ? c.text : c.textMuted, fontWeight: "600" }}>
-                {t("units.hour", { n: hours })}
+                {option.label}
               </Text>
             </Pressable>
           );
@@ -147,23 +192,40 @@ export function OrderPanel({ siteId, extend, onPaid }: Props) {
         <Button title={t("order.loginToPay")} onPress={() => router.push("/login")} />
       ) : (
         <>
-          <Text style={{ color: c.textMuted }}>
-            {online && quote.isPending && t("account.loading")}
-            {quote.isError && t("errors.generic")}
-            {fee === 0 && t("session.quoteFreeNow")}
-          </Text>
-          <Button
-            title={
-              make.isPending
-                ? t("order.preparing")
-                : t(extend ? "order.extendPay" : "order.pay", {
-                    amount: fee === null ? "…" : formatUah(fee),
-                  })
-            }
-            disabled={!online || fee === null || fee <= 0}
-            loading={make.isPending}
-            onPress={() => make.mutate()}
-          />
+          {(quote.isPending || quote.isError) && (
+            <Text style={{ color: c.textMuted }}>
+              {online && quote.isPending && t("account.loading")}
+              {quote.isError && t("errors.generic")}
+            </Text>
+          )}
+          {free ? (
+            // Nothing to pay for this time (night, weekend): say so instead of a "Pay 0 UAH" button.
+            <View
+              accessibilityRole="summary"
+              style={{
+                backgroundColor: c.accentSoft,
+                borderRadius: 14,
+                padding: 12,
+                gap: 4,
+              }}
+            >
+              <Text style={{ color: c.text, fontSize: 15, fontWeight: "700" }}>{freeText}</Text>
+              <Text style={{ color: c.textMuted, fontSize: 13 }}>{t("order.freeLonger")}</Text>
+            </View>
+          ) : (
+            <Button
+              title={
+                make.isPending
+                  ? t("order.preparing")
+                  : t(extend ? "order.extendPay" : "order.pay", {
+                      amount: fee === null ? "…" : formatUah(fee),
+                    })
+              }
+              disabled={!online || fee === null || fee <= 0}
+              loading={make.isPending}
+              onPress={() => make.mutate()}
+            />
+          )}
           {!online && <ErrorText>{t("offline.needsNetwork")}</ErrorText>}
           {make.isError && <ErrorText>{t(errorKey(make.error))}</ErrorText>}
           {fee !== null && fee > 0 && (

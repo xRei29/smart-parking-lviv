@@ -1,5 +1,12 @@
 import { useTranslation } from "react-i18next";
-import type { Plan, PlanLabel, PlanResponse } from "../api";
+import {
+  reasonText,
+  zoneLabel,
+  type PlanLabel,
+  type PlanResponse,
+  type ReasonFormat,
+} from "@smart-parking/shared";
+import type { Plan } from "../api";
 import { formatDuration, formatUah, planSummary, planTitle } from "./format";
 import { ParkingOrder } from "../account/ParkingOrder";
 import { mapColors } from "../map/layers";
@@ -11,6 +18,13 @@ interface Props {
   selectedLabel: PlanLabel | null;
   onSelect: (label: PlanLabel) => void;
 }
+
+/** The number formats of the cards, in the language of the page. */
+const FORMAT: ReasonFormat = {
+  min: (minutes) => formatDuration(minutes),
+  duration: formatDuration,
+  uah: formatUah,
+};
 
 /** Up to three cards (cheapest / balanced / closest). The chosen card is shown on the map. */
 export function ResultCards({ result, selectedLabel, onSelect }: Props) {
@@ -102,7 +116,7 @@ function PlanCard({
               <p className="text-xs text-ink-muted">
                 {group.parking.zoneName && group.parking.rateUahPerHour !== null
                   ? t("plan.zone", {
-                      zone: group.parking.zoneName,
+                      zone: zoneLabel(group.parking.zone, group.parking.zoneName, t),
                       rate: formatUah(group.parking.rateUahPerHour),
                     })
                   : t("plan.freeZone")}
@@ -110,8 +124,10 @@ function PlanCard({
                 {formatDuration(group.stayMin)}
               </p>
               <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">
-                {group.why.map((line) => (
-                  <li key={line}>{line}</li>
+                {group.why.map((reason, i) => (
+                  <li key={`${reason.code}:${i}`}>
+                    {reasonText(reason, (key, options) => t(key, options), FORMAT)}
+                  </li>
                 ))}
               </ul>
               {group.parking.zone !== null && (

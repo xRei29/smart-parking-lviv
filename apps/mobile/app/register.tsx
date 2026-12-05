@@ -3,10 +3,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { errorKey } from "@smart-parking/shared";
 import { useSignUp } from "../src/auth";
 import { useColors } from "../src/theme";
-import { BackButton, Button, ErrorText, Field, SwitchLink } from "../src/ui";
+import { ErrorBox } from "../src/ErrorBox";
+import { BackButton, Button, Field, SwitchLink } from "../src/ui";
 
 export default function Register() {
   const { t } = useTranslation();
@@ -44,13 +44,13 @@ export default function Register() {
           autoComplete="new-password"
         />
         <Text style={{ color: c.textMuted, fontSize: 13 }}>{t("auth.passwordHint")}</Text>
-        {signUp.isError && <ErrorText>{t(errorKey(signUp.error))}</ErrorText>}
+        {signUp.isError && <ErrorBox error={signUp.error} />}
         <Button
           title={t("auth.submitRegister")}
           loading={signUp.isPending}
           disabled={!name || !email || password.length < 8}
           onPress={() =>
-            signUp.mutate({ email, name, password }, { onSuccess: () => router.replace("/(tabs)") })
+            signUp.mutate({ email, name, password }, { onSuccess: () => router.replace("/") })
           }
         />
         <SwitchLink

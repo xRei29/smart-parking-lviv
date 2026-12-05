@@ -174,9 +174,9 @@ test("driver: garage, choosing the time, paying, extending and ending the parkin
   await staff.dispose();
 
   // --- ending the parking early: the place is free, the money stays spent -------------------------
-  await page.getByRole("button", { name: "Зупинити паркування" }).click();
+  await page.getByRole("button", { name: "Я виїхав — звільнити місце" }).click();
   await expect(page.getByText(/не повертаються/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Так, завершити" }).click();
+  await page.getByRole("button", { name: "Так, я виїхав" }).click();
   await expect(page.getByText("Активного паркування немає")).toBeVisible();
   await expect(page.getByText("Попередні сесії")).toBeVisible();
 

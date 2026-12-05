@@ -5,6 +5,10 @@ import i18n from "./i18n";
 import { remindersFor } from "./lib/reminders";
 
 const CHANNEL = "parking";
+/** The category of the reminders: it gives the notification its two buttons. */
+export const REMINDER_CATEGORY = "session";
+/** The identifier of the "I have left" button of a reminder. */
+export const ACTION_LEFT = "left";
 
 // A reminder that arrives while the app is open is still shown as a banner.
 Notifications.setNotificationHandler({
@@ -27,6 +31,19 @@ function prepare(): Promise<boolean> {
         importance: Notifications.AndroidImportance.HIGH,
       });
     }
+    // The buttons open the app (the server must be asked), so they need no background work.
+    await Notifications.setNotificationCategoryAsync(REMINDER_CATEGORY, [
+      {
+        identifier: ACTION_LEFT,
+        buttonTitle: i18n.t("reminders.actionLeft"),
+        options: { opensAppToForeground: true },
+      },
+      {
+        identifier: "extend",
+        buttonTitle: i18n.t("reminders.actionExtend"),
+        options: { opensAppToForeground: true },
+      },
+    ]).catch(() => undefined);
     const current = await Notifications.getPermissionsAsync();
     if (current.granted) return true;
     return (await Notifications.requestPermissionsAsync()).granted;
@@ -72,7 +89,8 @@ export async function syncReminders(sessions: ParkingSession[]): Promise<void> {
             time,
           },
         ),
-        data: { url: "/(tabs)/session" },
+        categoryIdentifier: REMINDER_CATEGORY,
+        data: { url: "/(tabs)/session", sessionId: session.id },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,

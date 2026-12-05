@@ -107,8 +107,8 @@ export function createAccountApi(client: ApiClient) {
     /** The second step of the staff sign-in. */
     verifyTwoFactor: (challengeToken: string, code: string): Promise<unknown> =>
       client.post("/auth/2fa/verify", { challengeToken, code }),
-    loginWithPassword: (login: string, password: string): Promise<unknown> =>
-      client.post("/auth/login", { login, password }),
+    loginWithPassword: (login: string, password: string): Promise<LoginResponse> =>
+      client.post<LoginResponse>("/auth/login", { login, password }),
     register: (input: { email: string; name: string; password: string }): Promise<unknown> =>
       client.post("/auth/register", input),
 

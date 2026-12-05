@@ -14,6 +14,21 @@ export interface SitesService {
 
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 
+/**
+ * The occupancy shown now: the typical occupancy of this hour (a demo model) plus the cars that
+ * have a running paid session here, as a share of the places. Paying raises it, and "I have left"
+ * (or the end of the paid time) lowers it again.
+ */
+export function liveOccupancy(
+  profile: number | null,
+  liveSessions: number,
+  capacity: number,
+): number | null {
+  if (profile === null) return null;
+  const share = capacity > 0 ? liveSessions / capacity : 0;
+  return Math.min(1, profile + share);
+}
+
 export function createSitesService(
   repo: SitesRepo,
   now: () => Date = () => new Date(),
@@ -49,7 +64,11 @@ export function createSitesService(
       sourceDisabled: row.sourceDisabled,
       quality: row.quality,
       evPlaces: row.evPlaces,
-      occupancy: row.occupancy === null ? null : round3(row.occupancy),
+      occupancy:
+        row.occupancy === null
+          ? null
+          : round3(liveOccupancy(row.occupancy, row.liveSessions, row.capacity)!),
+      liveSessions: row.liveSessions,
       ...(withDetails ? { sector: row.sector, fee: row.fee, disabledGeo: row.disabledGeo } : {}),
     };
   }

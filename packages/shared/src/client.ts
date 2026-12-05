@@ -15,8 +15,11 @@ export interface TokenStore {
 }
 
 export interface ApiClientOptions {
-  /** Prefix of every path: "/api" on the site, "http://host:3000" in the app. */
-  baseUrl?: string;
+  /**
+   * Prefix of every path: "/api" on the site, "http://host:3000" in the app. A function is asked
+   * on every request: the app lets the user change the server address while it runs.
+   */
+  baseUrl?: string | (() => string);
   fetch?: FetchLike;
   /** Without it the client works with cookies (the site); with it, with Bearer tokens (the app). */
   tokens?: TokenStore;
@@ -44,7 +47,8 @@ function tokensIn(body: unknown): Tokens | null {
 export function createApiClient(options: ApiClientOptions | FetchLike = {}) {
   // A bare fetch function is still accepted (the old way of creating the client).
   const opts: ApiClientOptions = typeof options === "function" ? { fetch: options } : options;
-  const baseUrl = opts.baseUrl ?? "/api";
+  const baseOption = opts.baseUrl ?? "/api";
+  const baseUrl = (): string => (typeof baseOption === "function" ? baseOption() : baseOption);
   const fetchImpl: FetchLike = opts.fetch ?? ((...args) => fetch(...args));
   const store = opts.tokens;
   let refreshing: Promise<boolean> | null = null;
@@ -54,7 +58,7 @@ export function createApiClient(options: ApiClientOptions | FetchLike = {}) {
       try {
         const current = store ? await store.get() : null;
         if (store && !current) return false;
-        const response = await fetchImpl(`${baseUrl}/auth/refresh`, {
+        const response = await fetchImpl(`${baseUrl()}/auth/refresh`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(current ? { refreshToken: current.refreshToken } : {}),
@@ -86,7 +90,7 @@ export function createApiClient(options: ApiClientOptions | FetchLike = {}) {
       headers["authorization"] = `Bearer ${current.accessToken}`;
     }
     try {
-      return await fetchImpl(`${baseUrl}${path}`, { ...init, headers });
+      return await fetchImpl(`${baseUrl()}${path}`, { ...init, headers });
     } catch {
       throw new ApiRequestError(0, "network", "network error");
     }

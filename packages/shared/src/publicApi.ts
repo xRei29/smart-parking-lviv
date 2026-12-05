@@ -5,6 +5,7 @@ import {
   type HealthResponse,
   type PlanRequestBody,
   type PlanResponse,
+  type SiteFeature,
   type SitesResponse,
   type Zone,
 } from "./types";
@@ -27,6 +28,9 @@ export function createPublicApi(client: ApiClient) {
     /** Sites inside a bounding box "minLon,minLat,maxLon,maxLat". */
     fetchSites: (bbox: string): Promise<SitesResponse> =>
       client.json<SitesResponse>(`/sites?bbox=${bbox}&limit=5000`),
+
+    /** One site with its current occupancy and the number of cars parked through the service. */
+    fetchSite: (id: number): Promise<SiteFeature> => client.json<SiteFeature>(`/sites/${id}`),
 
     async fetchZones(): Promise<Zone[]> {
       return (await client.json<{ zones: Zone[] }>("/zones")).zones;

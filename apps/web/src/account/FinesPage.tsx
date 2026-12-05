@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Phone } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { currentLadderStep, ladderStepLabel, ladderSteps } from "@smart-parking/shared";
 import { SUPPORT } from "../config";
 import { formatUah } from "../plan/format";
 import { fetchMyFines, type Escalation, type Fine } from "./accountApi";
@@ -11,22 +12,12 @@ import { PayButton } from "./PayButton";
 
 const dateOnly = (iso: string): string => formatDateTime(iso).slice(0, 10);
 
-/** The distinct price steps of the ladder: [400, 400, 600, 800, 1000] -> 400, 600, 800, 1000. */
-function ladderSteps(steps: number[]): { amount: number; first: number }[] {
-  const result: { amount: number; first: number }[] = [];
-  steps.forEach((amount, index) => {
-    if (result[result.length - 1]?.amount !== amount) result.push({ amount, first: index });
-  });
-  return result;
-}
-
 /** How the fine grows with repeated violations, and where the driver stands now. */
 function FineLadder({ escalation }: { escalation: Escalation }) {
   const { t } = useTranslation();
   const steps = ladderSteps(escalation.steps);
-  const nextIndex = Math.min(escalation.priorCount, escalation.steps.length - 1);
   // the step the NEXT fine would fall on
-  const current = steps.reduce((best, step, i) => (step.first <= nextIndex ? i : best), 0);
+  const current = currentLadderStep(escalation);
 
   return (
     <section
@@ -61,12 +52,11 @@ function FineLadder({ escalation }: { escalation: Escalation }) {
             }`}
           >
             <p className="text-lg font-extrabold tabular">{step.amount}</p>
-            <p className="text-[11px] text-ink-muted">
-              {i === steps.length - 1
-                ? t("fines.stepFrom", { n: step.first + 1 })
-                : step.first + 1 === (steps[i + 1]?.first ?? 0)
-                  ? t("fines.stepOne", { n: step.first + 1 })
-                  : t("fines.stepRange", { from: step.first + 1, to: steps[i + 1]!.first })}
+            <p className="text-xs text-ink-muted">
+              {(() => {
+                const label = ladderStepLabel(steps, i);
+                return t(label.key, label.params);
+              })()}
             </p>
           </li>
         ))}

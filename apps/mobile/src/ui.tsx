@@ -8,6 +8,8 @@ import { useColors } from "./theme";
 
 export function Button(props: {
   title: string;
+  /** A picture before the text; the screen reader reads only the text. */
+  icon?: keyof typeof Ionicons.glyphMap;
   onPress: () => void;
   variant?: "primary" | "ghost";
   loading?: boolean;
@@ -32,9 +34,20 @@ export function Button(props: {
       {props.loading ? (
         <ActivityIndicator color={primary ? c.accentInk : c.text} />
       ) : (
-        <Text style={[styles.buttonText, { color: primary ? c.accentInk : c.text }]}>
-          {props.title}
-        </Text>
+        <View style={styles.buttonRow}>
+          {props.icon && (
+            <Ionicons
+              name={props.icon}
+              size={18}
+              color={primary ? c.accentInk : c.text}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            />
+          )}
+          <Text style={[styles.buttonText, { color: primary ? c.accentInk : c.text }]}>
+            {props.title}
+          </Text>
+        </View>
       )}
     </Pressable>
   );
@@ -112,6 +125,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 20,
   },
+  buttonRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   buttonText: { fontSize: 16, fontWeight: "700" },
   input: { minHeight: 52, borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, fontSize: 16 },
 });

@@ -1,8 +1,9 @@
+import { sql } from "kysely";
 import { describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import { createDb } from "../../db/client.js";
 import { createSitesRepo, type SiteRow, type SitesRepo, type ZoneRow } from "./repo.js";
-import { createSitesService } from "./service.js";
+import { createSitesService, liveOccupancy } from "./service.js";
 
 // Load the root .env when running locally; CI passes DATABASE_URL directly.
 try {
@@ -35,6 +36,7 @@ function site(overrides: Partial<SiteRow> = {}): SiteRow {
     rateUahPerHour: 45,
     paidWindows,
     occupancy: 0.87654,
+    liveSessions: 0,
     geometry: { type: "Point", coordinates: [24.03, 49.84] },
     disabledGeo: [],
     ...overrides,
@@ -155,6 +157,26 @@ describe("GET /sites (fake repository)", () => {
   });
 });
 
+describe("live occupancy", () => {
+  it("adds the cars with a running session to the typical occupancy, up to full", () => {
+    expect(liveOccupancy(0.5, 0, 10)).toBe(0.5);
+    expect(liveOccupancy(0.5, 2, 10)).toBeCloseTo(0.7);
+    expect(liveOccupancy(0.95, 3, 10)).toBe(1);
+    expect(liveOccupancy(0.5, 3, 0)).toBe(0.5); // no known places: nothing to add
+  });
+
+  it("has no estimate for a site without a profile", () => {
+    expect(liveOccupancy(null, 4, 10)).toBeNull();
+  });
+
+  it("is in the answer of GET /sites together with the number of cars", async () => {
+    const busy = site({ occupancy: 0.5, capacity: 10, liveSessions: 2 });
+    const app = await appWith(fakeRepo([busy]).repo, "2026-11-09T08:00:00Z");
+    const body = (await app.inject({ method: "GET", url: "/sites" })).json();
+    expect(body.features[0].properties).toMatchObject({ occupancy: 0.7, liveSessions: 2 });
+  });
+});
+
 describe("GET /sites/:id and /zones (fake repository)", () => {
   it("returns one site with details", async () => {
     const app = await appWith(fakeRepo([site()]).repo, "2026-11-09T08:00:00Z");
@@ -261,5 +283,65 @@ describe.skipIf(!process.env["DATABASE_URL"])("sites API (needs the seeded datab
       `GET /sites (whole city): ${body.features.length} features, ${(response.rawPayload.length / 1024).toFixed(0)} KB, ${ms.toFixed(0)} ms`,
     );
     expect(ms).toBeLessThan(3000);
+  });
+
+  it("counts only running paid sessions: a stopped or an overdue one frees the place", async () => {
+    class Rollback extends Error {}
+    try {
+      await db.transaction().execute(async (trx) => {
+        const read = async (id: number) => {
+          const app = await buildApp({
+            corsOrigins: [],
+            checkDb: async () => {},
+            sites: createSitesService(createSitesRepo(trx), () => new Date("2026-11-09T08:00:00Z")),
+          });
+          return (await app.inject({ method: "GET", url: `/sites/${id}` })).json().properties as {
+            occupancy: number | null;
+            liveSessions: number;
+          };
+        };
+        const target = await sql<{ id: string }>`
+          SELECT s.id::text AS id FROM parking_sites s
+          JOIN occupancy_profiles o ON o.site_id = s.id AND o.day_type = 'weekday' AND o.hour = 10
+          WHERE s.capacity BETWEEN 5 AND 20 AND o.occupancy < 0.6 LIMIT 1`.execute(trx);
+        const siteId = Number(target.rows[0]!.id);
+        const base = await read(siteId);
+
+        await sql`INSERT INTO users (login, role, name_enc) VALUES ('live-test', 'driver', 'x')
+                  ON CONFLICT (login) DO NOTHING`.execute(trx);
+        const user = await sql<{ id: string }>`
+          SELECT id::text AS id FROM users WHERE login = 'live-test'`.execute(trx);
+        const vehicle = await sql<{ id: string }>`
+          INSERT INTO vehicles (plate_hash, plate_enc) VALUES ('live-test-hash', 'x')
+          RETURNING id::text AS id`.execute(trx);
+        const session = await sql<{ id: string }>`
+          INSERT INTO parking_sessions (user_id, vehicle_id, site_id, started_at, status, paid_until)
+          VALUES (${Number(user.rows[0]!.id)}, ${Number(vehicle.rows[0]!.id)}, ${siteId},
+                  now() - interval '10 minutes', 'ACTIVE', now() + interval '1 hour')
+          RETURNING id::text AS id`.execute(trx);
+
+        const parked = await read(siteId);
+        expect(parked.liveSessions).toBe(base.liveSessions + 1);
+        expect(parked.occupancy!).toBeGreaterThan(base.occupancy!);
+
+        // the paid time runs out: the car no longer counts
+        await sql`UPDATE parking_sessions SET paid_until = now() - interval '1 minute'
+                  WHERE id = ${Number(session.rows[0]!.id)}`.execute(trx);
+        expect((await read(siteId)).liveSessions).toBe(base.liveSessions);
+
+        // paid again, then the driver leaves ("I have left"): the place is free
+        await sql`UPDATE parking_sessions SET paid_until = now() + interval '1 hour'
+                  WHERE id = ${Number(session.rows[0]!.id)}`.execute(trx);
+        expect((await read(siteId)).liveSessions).toBe(base.liveSessions + 1);
+        await sql`UPDATE parking_sessions SET status = 'COMPLETED', stopped_at = now(), fee_uah = 0
+                  WHERE id = ${Number(session.rows[0]!.id)}`.execute(trx);
+        const left = await read(siteId);
+        expect(left.liveSessions).toBe(base.liveSessions);
+        expect(left.occupancy).toBe(base.occupancy);
+        throw new Rollback();
+      });
+    } catch (error) {
+      if (!(error instanceof Rollback)) throw error;
+    }
   });
 });

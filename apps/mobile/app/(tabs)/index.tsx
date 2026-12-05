@@ -1,266 +1,357 @@
-import { useQuery } from "@tanstack/react-query";
-import {
-  Camera,
-  GeoJSONSource,
-  Layer,
-  Map,
-  type CameraRef,
-  type MapRef,
-  type PressEvent,
-  type ViewStateChangeEvent,
-} from "@maplibre/maplibre-react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Keyboard,
-  type NativeSyntheticEvent,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-  useColorScheme,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { requestBbox, type Place, type SiteFeature } from "@smart-parking/shared";
-import { publicApi } from "../../src/api";
+import { Linking, Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import type { ColorMode, ParkingSession, SiteFeature } from "@smart-parking/shared";
+import { ActiveSessionBar } from "../../src/ActiveSessionBar";
+import { useMe } from "../../src/auth";
 import { BellButton } from "../../src/BellButton";
+import { LayersCard } from "../../src/LayersCard";
 import { OrderPanel } from "../../src/OrderPanel";
+import { PlannerSheet } from "../../src/PlannerSheet";
+import { getColorModeChoice, savePrefs } from "../../src/prefs";
+import { SiteCardHeader, SiteFacts } from "../../src/SiteCard";
+import { MapChip, SHEET_SHARE, SitesMap, type FlyRequest } from "../../src/SitesMap";
 import { useColors } from "../../src/theme";
+import { Button } from "../../src/ui";
+import { useActiveSessions, useLeave, useParkedSite } from "../../src/useActiveSession";
+import { useMyLocation, type MyLocation } from "../../src/useMyLocation";
+import { usePlanner } from "../../src/usePlanner";
+import { useSiteProperties } from "../../src/useSite";
 
-const STYLES = {
-  light: "https://tiles.openfreemap.org/styles/liberty",
-  dark: "https://tiles.openfreemap.org/styles/fiord",
-};
-const LVIV: [number, number] = [24.0297, 49.8397];
-const FREE_COLOR = "#6b7280";
-/** Below this zoom the view is wider than a city: no request for parking sites. */
-const MIN_SITES_ZOOM = 10;
-const SITE_LAYERS = ["sites-lines", "sites-fills", "sites-points"];
-const LINE_WIDTH = ["interpolate", ["linear"], ["zoom"], 12, 2, 16, 6, 19, 12] as never;
-
+/**
+ * The driver map, as on the site: a tap on a site opens its panel with the choice of time and the
+ * payment; "Route" opens the planner (several stops -> the best parking); "Layers" colors the
+ * sites by zone or by occupancy. A running session is a bar at the bottom ("I have left",
+ * "Extend") and a car on the map.
+ */
 export default function MapTab() {
   const { t } = useTranslation();
   const c = useColors();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const mapRef = useRef<MapRef>(null);
-  const cameraRef = useRef<CameraRef>(null);
-  const [bbox, setBbox] = useState<string | null>(null);
   const [selected, setSelected] = useState<SiteFeature | null>(null);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Place[]>([]);
+  const [routeOpen, setRouteOpen] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [colorMode, setColorMode] = useState<ColorMode>(getColorModeChoice);
+  const planner = usePlanner();
+  const p = useSiteProperties(selected);
+  const routeScroll = useRef<ScrollViewInstance>(null);
+  const router = useRouter();
+  const me = useMe();
+  const active = useActiveSessions();
+  const session = active.data?.[0] ?? null;
+  const parked = useParkedSite(session);
+  const location = useMyLocation();
+  const [fly, setFly] = useState<FlyRequest | null>(null);
 
-  const sites = useQuery({
-    queryKey: ["sites", bbox],
-    queryFn: () => publicApi.fetchSites(bbox!),
-    enabled: bbox !== null,
-    staleTime: 60_000,
-    placeholderData: (previous) => previous,
-  });
-
-  const onRegion = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-    const [west, south, east, north] = event.nativeEvent.bounds;
-    if (event.nativeEvent.zoom < MIN_SITES_ZOOM) return;
-    setBbox(requestBbox({ west, south, east, north }));
+  // "My location": the blue dot and the map at street zoom around it.
+  const showMyLocation = async () => {
+    const point = await location.locate();
+    if (point) setFly((last) => ({ center: point, zoom: 16, seq: (last?.seq ?? 0) + 1 }));
+  };
+  // "Add my location" in the route: the same position as a stop.
+  const addMyLocation = async () => {
+    const point = await location.locate();
+    if (point) planner.addPoint(point[1], point[0], t("map.myLocation"));
   };
 
-  const onPress = async (event: NativeSyntheticEvent<PressEvent>) => {
-    Keyboard.dismiss();
-    setResults([]);
-    const [x, y] = event.nativeEvent.point;
-    // a small box around the finger is easier to hit than a thin line
-    const found = await mapRef.current?.queryRenderedFeatures(
-      [
-        [x - 14, y - 14],
-        [x + 14, y + 14],
-      ],
-      { layers: SITE_LAYERS },
-    );
-    const id = found?.[0]?.properties?.id as number | undefined;
-    setSelected(sites.data?.features.find((f) => f.properties.id === id) ?? null);
+  const changeColorMode = (mode: ColorMode) => {
+    setColorMode(mode);
+    void savePrefs({ colorMode: mode });
   };
 
-  const search = async () => {
-    if (query.trim().length < 2) return;
-    Keyboard.dismiss();
-    try {
-      setResults((await publicApi.fetchGeocode(query.trim())).results.slice(0, 5));
-    } catch {
-      setResults([]);
-    }
+  const openRoute = () => {
+    setLayersOpen(false);
+    setSelected(null);
+    setRouteOpen(true);
   };
-
-  const goTo = (place: Place) => {
-    setResults([]);
-    setQuery(place.label);
-    cameraRef.current?.flyTo({ center: [place.lng, place.lat], zoom: 16, duration: 800 });
-  };
-
-  const p = selected?.properties;
-  const selectedId = p?.id ?? -1;
-  const colorExpr = ["coalesce", ["get", "color"], FREE_COLOR] as never;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <Map
-        ref={mapRef}
-        style={{ flex: 1 }}
-        mapStyle={STYLES[scheme]}
-        onRegionDidChange={onRegion}
-        onDidFinishLoadingMap={() =>
-          cameraRef.current?.flyTo({ center: LVIV, zoom: 14, duration: 0 })
-        }
-        onPress={onPress}
-      >
-        <Camera ref={cameraRef} initialViewState={{ center: LVIV, zoom: 14 }} />
-        <GeoJSONSource id="sites" data={sites.data ?? { type: "FeatureCollection", features: [] }}>
-          <Layer
-            id="sites-lines"
-            type="line"
-            filter={["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]]}
-            layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{ "line-color": colorExpr, "line-width": LINE_WIDTH, "line-opacity": 0.9 }}
-          />
-          <Layer
-            id="sites-fills"
-            type="fill"
-            filter={["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]]}
-            paint={{ "fill-color": colorExpr, "fill-opacity": 0.45 }}
-          />
-          <Layer
-            id="sites-points"
-            type="circle"
-            filter={["==", ["geometry-type"], "Point"]}
-            paint={{ "circle-color": colorExpr, "circle-radius": 8, "circle-stroke-width": 2 }}
-          />
-          <Layer
-            id="sites-selected"
-            type="line"
-            filter={["==", ["get", "id"], selectedId]}
-            layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{ "line-color": c.accent, "line-width": 3, "line-gap-width": LINE_WIDTH }}
-          />
-        </GeoJSONSource>
-      </Map>
-
-      <SafeAreaView
-        pointerEvents="box-none"
-        style={{ position: "absolute", top: 0, left: 0, right: 0, padding: 12, gap: 6 }}
-      >
-        <View style={{ flexDirection: "row", gap: 8 }} pointerEvents="box-none">
-          <View
-            style={{
-              flex: 1,
-              backgroundColor: c.surface,
-              borderColor: c.border,
-              borderWidth: 1,
-              borderRadius: 16,
-              paddingHorizontal: 14,
-            }}
-          >
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              onSubmitEditing={() => void search()}
-              returnKeyType="search"
-              placeholder={t("planner.title")}
-              placeholderTextColor={c.textMuted}
-              style={{ color: c.text, minHeight: 50, fontSize: 16 }}
+      <SitesMap
+        selected={selected}
+        onSelect={(site) => {
+          setSelected(site);
+          setLayersOpen(false);
+          if (site) setRouteOpen(false);
+        }}
+        colorMode={colorMode}
+        stops={planner.stops}
+        plan={planner.plan}
+        picking={planner.picking}
+        onPickPoint={planner.pickPoint}
+        onPlace={(place) => {
+          planner.choosePlace(place);
+          openRoute();
+        }}
+        fit={planner.fit}
+        parkedAt={parked.point}
+        myLocation={location.point}
+        fly={fly}
+        topRight={
+          <>
+            <MapChip
+              icon={
+                <Ionicons
+                  name="navigate-outline"
+                  size={22}
+                  color={routeOpen ? c.accentInk : c.text}
+                />
+              }
+              label={t("map.route")}
+              active={routeOpen}
+              count={planner.stops.length}
+              onPress={() => (routeOpen ? setRouteOpen(false) : openRoute())}
             />
-          </View>
-          <BellButton />
-        </View>
-        {results.length > 0 && (
-          <View
-            style={{
-              backgroundColor: c.surface,
-              borderColor: c.border,
-              borderWidth: 1,
-              borderRadius: 16,
-              overflow: "hidden",
-            }}
-          >
-            {results.map((place) => (
-              <Pressable
-                key={`${place.lat},${place.lng}`}
-                onPress={() => goTo(place)}
-                style={{ padding: 14, borderBottomColor: c.border, borderBottomWidth: 1 }}
-              >
-                <Text style={{ color: c.text }}>{place.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </SafeAreaView>
+            <MapChip
+              icon={
+                <Ionicons
+                  name="layers-outline"
+                  size={22}
+                  color={layersOpen ? c.accentInk : c.text}
+                />
+              }
+              label={t("map.layers")}
+              active={layersOpen}
+              onPress={() => setLayersOpen((value) => !value)}
+            />
+            {me.data?.role === "driver" && <BellButton />}
+          </>
+        }
+        below={
+          <>
+            <View style={{ alignSelf: "flex-end" }}>
+              <MapChip
+                icon={
+                  <Ionicons
+                    name={location.status === "locating" ? "hourglass-outline" : "locate"}
+                    size={22}
+                    color={c.text}
+                  />
+                }
+                label={t("map.myLocation")}
+                onPress={() => void showMyLocation()}
+              />
+            </View>
+            <LocationNote location={location} />
+            {layersOpen && <LayersCard value={colorMode} onChange={changeColorMode} />}
+          </>
+        }
+      />
 
-      {selected && p && (
+      {planner.picking && (
         <View
           style={{
             position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            maxHeight: "72%",
+            left: 16,
+            right: 16,
+            bottom: 20,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
             backgroundColor: c.surface,
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
-            borderColor: c.border,
-            borderWidth: 1,
+            borderColor: c.accent,
+            borderWidth: 2,
+            borderRadius: 26,
+            paddingLeft: 18,
           }}
         >
-          <ScrollView
-            contentContainerStyle={{ padding: 20, gap: 10 }}
-            keyboardShouldPersistTaps="handled"
+          <Text style={{ color: c.text, fontWeight: "700", flex: 1 }}>{t("map.pickHint")}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("map.cancelPick")}
+            onPress={planner.stopPicking}
+            style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
           >
-            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={{ color: c.accent, fontSize: 12, fontWeight: "700" }}>
-                  {(p.zoneName ?? t("site.free")).toUpperCase()}
-                </Text>
-                <Text style={{ color: c.text, fontSize: 20, fontWeight: "800" }}>
-                  {p.address ?? p.name}
-                </Text>
-              </View>
-              <Pressable
-                accessibilityLabel={t("site.close")}
-                onPress={() => setSelected(null)}
-                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-              >
-                <Text style={{ color: c.textMuted, fontSize: 22 }}>✕</Text>
-              </Pressable>
-            </View>
-            <Text style={{ color: c.text }}>
-              {p.rateUahPerHour === null
-                ? t("site.free")
-                : t("legend.perHour", { rate: p.rateUahPerHour })}
-              {p.rateUahPerHour !== null &&
-                (p.paidNow ? ` · ${t("site.paidNow")}` : ` · ${t("site.notPaidNow")}`)}
-            </Text>
-            {p.occupancy !== null && (
-              <View style={{ gap: 4 }}>
-                <Text style={{ color: c.textMuted, fontSize: 13 }}>
-                  {t("site.occupancy")}: {Math.round(p.occupancy * 100)}%
-                </Text>
-                <View style={{ height: 6, borderRadius: 3, backgroundColor: c.muted }}>
-                  <View
-                    style={{
-                      height: 6,
-                      borderRadius: 3,
-                      width: `${Math.round(p.occupancy * 100)}%`,
-                      backgroundColor: c.accent,
-                    }}
-                  />
-                </View>
-              </View>
-            )}
-            {p.rateUahPerHour !== null ? (
-              <OrderPanel key={p.id} siteId={p.id} />
-            ) : (
-              <Text style={{ color: c.textMuted }}>{t("site.free")}</Text>
-            )}
-          </ScrollView>
+            <Text style={{ color: c.textMuted, fontSize: 20 }}>✕</Text>
+          </Pressable>
         </View>
       )}
+
+      {routeOpen && !planner.picking && (
+        <BottomSheet
+          title={t("map.route")}
+          closeLabel={t("map.closePanel")}
+          onClose={() => setRouteOpen(false)}
+          maxHeight={`${SHEET_SHARE * 100}%`}
+          scrollRef={routeScroll}
+        >
+          <PlannerSheet
+            planner={planner}
+            onAddMyLocation={() => void addMyLocation()}
+            locating={location.status === "locating"}
+            onResults={(y) => routeScroll.current?.scrollTo({ y, animated: true })}
+          />
+        </BottomSheet>
+      )}
+
+      {!routeOpen && selected && p && (
+        <BottomSheet onClose={() => setSelected(null)} closeLabel={t("site.close")} bare>
+          <SiteCardHeader p={p} onClose={() => setSelected(null)} />
+          <SiteFacts p={p} />
+          {session?.site.id === p.id ? (
+            <ParkedHere session={session} />
+          ) : (
+            // a parking session makes sense only where there is a tariff
+            p.zone !== null && <OrderPanel key={p.id} siteId={p.id} />
+          )}
+        </BottomSheet>
+      )}
+
+      {session && !routeOpen && !selected && !planner.picking && (
+        <ActiveSessionBar
+          session={session}
+          onExtend={() => router.navigate("/(tabs)/session")}
+          onShowSite={() => parked.site && setSelected(parked.site)}
+        />
+      )}
+    </View>
+  );
+}
+
+/** What went wrong with "My location": no permission (with a way to the settings) or no fix. */
+function LocationNote({ location }: { location: MyLocation }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  if (location.status !== "denied" && location.status !== "error") return null;
+  const denied = location.status === "denied";
+  return (
+    <View
+      accessibilityRole="alert"
+      style={{
+        backgroundColor: c.surface,
+        borderColor: c.border,
+        borderWidth: 1,
+        borderRadius: 14,
+        padding: 12,
+        gap: 8,
+      }}
+    >
+      <Text style={{ color: c.text, fontSize: 14 }}>
+        {denied ? t("map.locationDenied") : t("map.locationError")}
+      </Text>
+      <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 16 }}>
+        {denied && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void Linking.openSettings()}
+            style={{ minHeight: 44, justifyContent: "center" }}
+          >
+            <Text style={{ color: c.accent, fontWeight: "700" }}>{t("map.locationSettings")}</Text>
+          </Pressable>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          onPress={location.dismiss}
+          style={{ minHeight: 44, justifyContent: "center" }}
+        >
+          <Text style={{ color: c.textMuted, fontWeight: "700" }}>{t("site.close")}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/** In the card of the site where the car already stands: no new order, but "I have left". */
+function ParkedHere({ session }: { session: ParkingSession }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const router = useRouter();
+  const { leave, leaving, failed } = useLeave(session);
+  return (
+    <View style={{ backgroundColor: c.accentSoft, borderRadius: 16, padding: 14, gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Ionicons
+          name="car"
+          size={20}
+          color={c.text}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        />
+        <Text style={{ flex: 1, color: c.text, fontWeight: "800", fontSize: 16 }}>
+          {t("session.parkedHere")} · {session.plate}
+        </Text>
+      </View>
+      {failed && <Text style={{ color: c.dangerText }}>{t("session.stopError")}</Text>}
+      <Button
+        title={leaving ? t("session.stopping") : t("session.stop")}
+        loading={leaving}
+        onPress={leave}
+      />
+      <Button
+        title={t("reminders.actionExtend")}
+        variant="ghost"
+        onPress={() => router.navigate("/(tabs)/session")}
+      />
+    </View>
+  );
+}
+
+/** A panel at the bottom of the map with a close button; its content scrolls. */
+function BottomSheet(props: {
+  /** No header row: the content has its own close button (the site card). */
+  bare?: boolean;
+  title?: string;
+  closeLabel: string;
+  maxHeight?: `${number}%`;
+  scrollRef?: React.Ref<ScrollViewInstance>;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const c = useColors();
+  return (
+    <View
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        maxHeight: props.maxHeight ?? "72%",
+        backgroundColor: c.surface,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        borderColor: c.border,
+        borderWidth: 1,
+      }}
+    >
+      {!props.bare && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: props.title ? "space-between" : "flex-end",
+            paddingLeft: 20,
+            paddingRight: 8,
+            paddingTop: 6,
+          }}
+        >
+          {props.title && (
+            <Text style={{ color: c.accent, fontSize: 12, fontWeight: "800" }}>
+              {props.title.toUpperCase()}
+            </Text>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={props.closeLabel}
+            onPress={props.onClose}
+            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+          >
+            <Text style={{ color: c.textMuted, fontSize: 22 }}>✕</Text>
+          </Pressable>
+        </View>
+      )}
+      <ScrollView
+        ref={props.scrollRef}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingTop: props.bare ? 14 : 0,
+          paddingBottom: 20,
+          gap: 10,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {props.children}
+      </ScrollView>
     </View>
   );
 }

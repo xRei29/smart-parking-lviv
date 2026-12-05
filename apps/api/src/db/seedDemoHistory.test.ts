@@ -41,10 +41,19 @@ describe("demo history", { timeout: 60_000 }, () => {
         expect(first.sessions).toBeGreaterThan(100);
         expect(first.fines).toBe(28);
 
+        // Only the demo rows are counted: other test files work in the same database at the same
+        // time, and the number of ALL payments or fines changes under our feet.
+        const where: Record<string, string> = {
+          payments: "idempotency_key LIKE 'demo-%'",
+          fines: "note LIKE '[demo]%'",
+        };
         const count = async (table: string) =>
           Number(
-            (await sql.raw<{ n: string }>(`SELECT count(*) AS n FROM ${table}`).execute(trx))
-              .rows[0]!.n,
+            (
+              await sql
+                .raw<{ n: string }>(`SELECT count(*) AS n FROM ${table} WHERE ${where[table]}`)
+                .execute(trx)
+            ).rows[0]!.n,
           );
         const before = { payments: await count("payments"), fines: await count("fines") };
 
