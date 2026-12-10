@@ -3,7 +3,6 @@ dist
 build
 coverage
 pnpm-lock.yaml
-PLAN.md
 
 # Generated data (large single-line-per-feature files)
 data/**/*.geojson

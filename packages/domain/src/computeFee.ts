@@ -1,5 +1,5 @@
 // Tariff engine: how much a parking session costs.
-// A pure function: no database, no network. Business time is Europe/Kyiv (PLAN.md §6).
+// A pure function: no database, no network. Business time is Europe/Kyiv.
 import { DateTime } from "luxon";
 import type { PaidWindow } from "./schedule.js";
 

@@ -6,7 +6,7 @@ import { parseSchedule } from "./schedule.js";
 /** Local Lviv time -> instant. */
 const local = (iso: string): Date => DateTime.fromISO(iso, { zone: "Europe/Kyiv" }).toJSDate();
 
-/** Demo tariff of PLAN.md §6: paid 08:00-20:00 every day, 15-minute step. */
+/** Demo tariff: paid 08:00-20:00 every day, 15-minute step. */
 const daily: Tariff = {
   rateUahPerHour: 30,
   billingStepMin: 15,
@@ -16,7 +16,7 @@ const weekdaysOnly: Tariff = { ...daily, paidWindows: [parseSchedule("Пн.–п
 
 const minutes = (a: Date, b: Date): number => (b.getTime() - a.getTime()) / 60_000;
 
-describe("computeFee: required scenarios (PLAN.md §6)", () => {
+describe("computeFee: required scenarios", () => {
   it("weekday 18:00-22:00 -> 120 paid minutes and 120 free", () => {
     const r = computeFee(daily, local("2026-11-09T18:00"), local("2026-11-09T22:00"));
     expect(r.paidMinutes).toBe(120);

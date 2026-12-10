@@ -40,3 +40,5 @@ apps/mobile/android
 apps/mobile/ios
 apps/mobile/.env
 apps/mobile/dist
+
+.claude/

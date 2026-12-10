@@ -1,4 +1,4 @@
-// Multi-parking planner (PLAN.md §7.3 steps 3-5): splits the stops into groups of consecutive stops,
+// Multi-parking planner (steps 3-5): splits the stops into groups of consecutive stops,
 // gives each group its best parkings and joins them with dynamic programming.
 import {
   DEFAULT_OPTIMIZER_CONFIG,

@@ -1,4 +1,4 @@
-// The parking optimizer core (PLAN.md §7). A pure function of its input: the database and the
+// The parking optimizer core. A pure function of its input: the database and the
 // routing service are outside; distances arrive as ready matrices.
 //
 // Cost of one parking place p for a group G of consecutive stops:
